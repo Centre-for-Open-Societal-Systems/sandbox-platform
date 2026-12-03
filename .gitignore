@@ -56,3 +56,6 @@ logs/
 # The admin "Logs" section is application code, not runtime output. Without this
 # its pages are never committed and /admin/logs/* is a 404 in deployed builds.
 !ui/src/app/**/logs/
+
+# ─── CI: chart packaged by ci/publish-chart.sh ───────────────────────────────
+built-chart/

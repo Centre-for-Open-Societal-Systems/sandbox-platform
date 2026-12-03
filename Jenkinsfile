@@ -37,7 +37,10 @@
 //
 // Builds start when a PR is merged into develop. The chart lives in this repository,
 // so a chart or values change is deployed like any other develop change; nothing
-// is pulled from oan-helm.
+// is pulled from oan-helm. After the deploy, "Publish chart" adds the chart with this
+// build's images to oan-helm repository/develop/ (develop) or repository/staging/
+// (staging), as a2c, grievance and DA do, so Rancher lists oan-sandbox in those
+// repositories.
 //
 // Jenkins setup: the sandbox.platform GitHub Organization Folder (or a Pipeline
 // from SCM, branch develop); an agent with Docker and git, labelled `docker`,
@@ -49,6 +52,8 @@
 //   oan-services-dev-ssh  SSH username (ubuntu) + private key for the VM
 //                   (oan-services-dev.pem)
 //   oan-qa-kubeconfig  staging: kubeconfig file of jenkins-qa-deployer (the one a2c uses)
+//   oan-helm-fork-token  develop/staging "Publish chart": username + token with push access
+//                   to oan-helm (the one a2c, grievance and DA use)
 //   ghcr-creds      only with PUSH_GHCR: username + PAT (write:packages)
 
 // Exposes AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY from the aws-ecr-creds credential,
@@ -467,6 +472,26 @@ pipeline {
               error("Staging deploy failed (exit ${rc})")
             }
           }
+        }
+      }
+    }
+
+    // ---------------------- Helm chart publish (as oan_a2c_service) ----------------------
+    // develop and staging: helm/oan-sandbox with this build's images, version
+    // <N.N.N>-<branch>.<build> (e.g. 1.0.0-develop.52), into oan-helm repository/<branch>/,
+    // the Helm repositories Rancher lists. staging publishes only a tree develop published
+    // first. After the deploy, and UNSTABLE (not failed) when it fails: the release already
+    // runs. ci/publish-chart.sh has the steps.
+    stage('Publish chart') {
+      when { anyOf { branch 'develop'; branch 'staging' } }
+      steps {
+        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+          script { withAws {
+            withCredentials([usernamePassword(credentialsId: 'oan-helm-fork-token',
+                                              usernameVariable: 'GH_USER', passwordVariable: 'GH_TOKEN')]) {
+              sh 'bash ci/publish-chart.sh'
+            }
+          } }
         }
       }
     }
