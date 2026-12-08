@@ -101,7 +101,7 @@ def api_usage_options(admin: ViewAnyApiLogs, db: DbSession):
 
 @router.post("/api-usage/partners")
 def api_usage_partners(payload: UsageLookupQuery, admin: ViewAnyApiLogs, db: DbSession):
-    """Searchable, paged partner list (partners with calls) for the filter dropdown."""
+    """Searchable, paged list of every (not deleted) partner for the filter dropdown."""
     return ok("Partners loaded.", usage_service.lookup_partners(db, payload))
 
 
