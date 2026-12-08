@@ -119,6 +119,19 @@ def test_signup_rejects_a_malformed_ethiopian_mobile_number(client):
     assert response.status_code == 400
 
 
+def test_signup_reports_a_too_long_mobile_number_against_the_field(client):
+    # SANDBOX-175: the form marks the field the error names.
+    response = client.post(
+        "/oan/participant/auth/signup",
+        json={**SIGNUP_PAYLOAD, "mobile_number": "9112345678"},
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["message"].startswith("Mobile number must be 9 digits")
+    assert body["error"][0]["field"] == "mobile_number"
+
+
 def test_email_address_cannot_be_registered_twice(client):
     _signup(client)
 
