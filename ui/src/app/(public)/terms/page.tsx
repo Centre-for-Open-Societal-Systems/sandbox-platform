@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 async function loadTerms(): Promise<TermSection[]> {
   try {
-    const response = await serverFetch("/terms", 300);
+    const response = await serverFetch("/terms", 0);
     if (!response.ok) {
       return [];
     }

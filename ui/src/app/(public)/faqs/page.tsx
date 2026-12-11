@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 async function loadFaqs(): Promise<FaqGroup[]> {
   try {
-    const response = await serverFetch("/faqs", 300);
+    const response = await serverFetch("/faqs", 0);
     if (!response.ok) {
       return [];
     }
