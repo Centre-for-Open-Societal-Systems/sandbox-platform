@@ -363,6 +363,10 @@ export default function AdministratorsPage() {
                   <Label htmlFor="mobile_no">Mobile</Label>
                   <Input
                     id="mobile_no"
+                    type="tel"
+                    inputMode="tel"
+                    pattern="\+?[0-9][0-9 \-]{5,19}"
+                    title="Digits only (6 to 15), with an optional leading +."
                     value={form.mobile_no}
                     onChange={(event) => setForm({ ...form, mobile_no: event.target.value })}
                   />

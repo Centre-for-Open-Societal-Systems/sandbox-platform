@@ -107,7 +107,14 @@ def logout(db: Session, auth_key: str, admin_id: int) -> None:
     token = tokens.get_active(auth_key)
     if token is not None:
         tokens.logout(token)
-    audit_service.record(db, Action.ADMIN_LOGOUT, actor_type="admin", actor_id=admin_id)
+    user = db.get(AdmUser, admin_id)
+    audit_service.record(
+        db,
+        Action.ADMIN_LOGOUT,
+        actor_type="admin",
+        actor_id=admin_id,
+        actor_name=(user.full_name or user.login_name) if user else None,
+    )
 
 
 def change_password(

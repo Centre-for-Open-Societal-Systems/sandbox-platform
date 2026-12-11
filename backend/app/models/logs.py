@@ -70,7 +70,7 @@ class UserActionLog(Base):
     __tablename__ = "user_action_log"
 
     id: Mapped[int] = mapped_column(BigIntPk, primary_key=True, autoincrement=True)
-    #: "admin" | "user" | "system"
+    #: "admin" | "participant" | "system"
     actor_type: Mapped[str] = mapped_column(String(20), default="system", index=True)
     actor_id: Mapped[str | None] = mapped_column(String(64), index=True)
     actor_name: Mapped[str | None] = mapped_column(String(255))

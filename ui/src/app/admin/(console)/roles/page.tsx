@@ -23,6 +23,7 @@ import { RowActions } from "@/components/ui/row-actions";
 import { EnabledBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useListQuery } from "@/hooks/use-list-query";
+import { sectionState, toggleGrant } from "@/lib/role-permissions";
 import { adminApi } from "@/lib/services/admin";
 import type { PermissionNode, Role } from "@/types/api";
 
@@ -105,22 +106,8 @@ export default function RolesPage() {
     onError: (error: Error) => notify(error.message, "error"),
   });
 
-  function togglePermission(node: PermissionNode) {
-    setGranted((current) => {
-      const next = new Set(current);
-      const enabling = !next.has(node.permission_id);
-
-      if (enabling) {
-        next.add(node.permission_id);
-      } else {
-        next.delete(node.permission_id);
-        // Removing a parent removes the screens nested under it.
-        for (const child of node.children) {
-          next.delete(child.permission_id);
-        }
-      }
-      return next;
-    });
+  function togglePermission(node: PermissionNode, parent?: PermissionNode) {
+    setGranted((current) => toggleGrant(current, node, parent));
   }
 
   const columns: Column<Role>[] = [
@@ -247,8 +234,8 @@ export default function RolesPage() {
           <DialogHeader>
             <DialogTitle>Permissions — {selectedRole?.role_name}</DialogTitle>
             <DialogDescription>
-              Tick the console screens this role may open. Unticking a section removes everything
-              nested under it.
+              Tick the console screens this role may open. Ticking a section ticks every screen under it;
+              unticking it removes them.
             </DialogDescription>
           </DialogHeader>
 
@@ -263,7 +250,10 @@ export default function RolesPage() {
                       <input
                         type="checkbox"
                         id={`perm-${node.permission_id}`}
-                        checked={granted.has(node.permission_id)}
+                        checked={sectionState(granted, node) === "all"}
+                        ref={(element) => {
+                          if (element) element.indeterminate = sectionState(granted, node) === "some";
+                        }}
                         onChange={() => togglePermission(node)}
                         className="h-4 w-4 accent-brand-600"
                       />
@@ -280,7 +270,7 @@ export default function RolesPage() {
                           <input
                             type="checkbox"
                             checked={granted.has(child.permission_id)}
-                            onChange={() => togglePermission(child)}
+                            onChange={() => togglePermission(child, node)}
                             className="h-4 w-4 accent-brand-600"
                           />
                           {child.menu_name}

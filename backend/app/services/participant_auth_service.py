@@ -274,8 +274,7 @@ def login(
         # participant who may not sign in (not approved yet, rejected, blocked):
         # it picks the message, never opens a session.
         if not verify_password_or_dummy(password, participant.user_pass if participant else None):
-            auth_throttle_service.record_failure(db, throttle_key)
-            raise UnauthorizedError(INVALID_CREDENTIALS)
+            raise _failed_sign_in(db, email_id, participant, throttle_key, user_agent)
         auth_throttle_service.clear(db, throttle_key)
         _assert_can_sign_in(participant)
         iam_user_service.signed_in(db, participant, password)
@@ -330,6 +329,29 @@ def _may_sign_in(participant: Participant) -> bool:
     return True
 
 
+def _failed_sign_in(
+    db: Session,
+    email_id: str,
+    participant: Participant | None,
+    throttle_key: str,
+    user_agent: str | None = None,
+) -> UnauthorizedError:
+    """Count a wrong email/password and log it in User Tracking (as admin
+    sign-in failures are); returns the error for the caller to raise."""
+    auth_throttle_service.record_failure(db, throttle_key)
+    audit_service.record(
+        db,
+        Action.PARTICIPANT_LOGIN_FAILED,
+        actor_type="participant",
+        actor_id=participant.participant_id if participant else None,
+        actor_name=participant.display_name if participant else (email_id or "").strip()[:255] or None,
+        country_code=participant.country_code if participant else None,
+        user_agent=user_agent,
+        description="Failed sign-in attempt",
+    )
+    return UnauthorizedError(INVALID_CREDENTIALS)
+
+
 def _keycloak_sign_in(
     db: Session, participant: Participant, password: str, throttle_key: str
 ) -> keycloak_oidc.Tokens:
@@ -345,8 +367,7 @@ def _keycloak_sign_in(
     except keycloak_oidc.InvalidCredentials:
         if not (iam_user_service.needs_password(db, participant)
                 and verify_password(password, participant.user_pass)):
-            auth_throttle_service.record_failure(db, throttle_key)
-            raise UnauthorizedError(INVALID_CREDENTIALS) from None
+            raise _failed_sign_in(db, participant.email_id, participant, throttle_key) from None
         iam_user_service.signed_in(db, participant, password)
         try:
             tokens = keycloak_oidc.password_grant(username, password)
@@ -437,11 +458,14 @@ def logout(db: Session, auth_key: str, participant_id: int) -> None:
     if token is not None:
         tokens.logout(token)
         keycloak_oidc.end_session(token.keycloak_sid)
+    participant = db.get(Participant, participant_id)
     audit_service.record(
         db,
         Action.PARTICIPANT_LOGOUT,
         actor_type="participant",
         actor_id=participant_id,
+        actor_name=participant.display_name if participant else None,
+        country_code=participant.country_code if participant else None,
     )
 
 

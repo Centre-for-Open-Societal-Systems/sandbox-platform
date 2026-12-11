@@ -18,7 +18,7 @@ import { adminApi } from "@/lib/services/admin";
 import { formatDateTime } from "@/lib/utils";
 import type { UserActionLog } from "@/types/api";
 
-const ACTOR_TYPES = ["admin", "user", "system"];
+const ACTOR_TYPES = ["admin", "participant", "system"];
 
 export default function UserTrackingPage() {
   const { notify } = useToast();
