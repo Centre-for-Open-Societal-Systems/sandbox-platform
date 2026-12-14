@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from app.schemas.common import ListQuery, ORMModel
+from app.schemas.common import ListQuery, ORMModel, strip_text
 from app.utils.validators import validate_password_strength
 
 
@@ -84,6 +85,11 @@ class RoleCreate(BaseModel):
     checker_maker: int = Field(0, ge=0, le=2)
     permission_ids: list[int] = Field(default_factory=list)
 
+    @field_validator("role_name", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return strip_text(v)
+
 
 class RoleUpdate(RoleCreate):
     role_id: int = Field(..., ge=1)
@@ -120,6 +126,9 @@ class PermissionUpdateRequest(BaseModel):
 
 
 # -------------------------------------------------------------- admin users
+_MOBILE = re.compile(r"^\+?[0-9]{6,15}$")
+
+
 class AdminUserCreate(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=50)
     last_name: str | None = Field(None, max_length=50)
@@ -132,6 +141,24 @@ class AdminUserCreate(BaseModel):
     description: str | None = Field(None, max_length=500)
     #: Leave unset to email an invite the user completes themselves.
     password: str | None = Field(None, min_length=8, max_length=128)
+
+    @field_validator("first_name", "last_name", "login_name", "description", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return strip_text(v)
+
+    @field_validator("mobile_no", mode="before")
+    @classmethod
+    def _mobile(cls, v):
+        if not isinstance(v, str):
+            return v
+        v = v.strip()
+        if not v:
+            return None
+        digits = re.sub(r"[\s-]", "", v)
+        if not _MOBILE.match(digits):
+            raise ValueError("Mobile number can contain only digits (6 to 15), with an optional leading +.")
+        return digits
 
 
 class AdminUserUpdate(AdminUserCreate):

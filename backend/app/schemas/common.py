@@ -9,6 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 T = TypeVar("T")
 
 
+def strip_text(value: Any) -> Any:
+    """``mode="before"`` helper: trim a text field so a value of only spaces fails
+    its ``min_length`` (required) check instead of being saved blank."""
+    return value.strip() if isinstance(value, str) else value
+
+
 class ORMModel(BaseModel):
     """Base for read models projected straight off SQLAlchemy rows."""
 

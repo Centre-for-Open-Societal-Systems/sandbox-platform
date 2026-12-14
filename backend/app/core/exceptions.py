@@ -76,6 +76,52 @@ def _readable(message: str) -> str:
     return message
 
 
+#: Field names whose screen label differs from the plain field name.
+_LABELS = {
+    "endpoint_url": "End-point path",
+    "rate_limit_per_minute": "Calls per minute",
+    "quota_per_day": "Calls per day",
+}
+
+
+def _label(loc: tuple | list) -> str:
+    """``("body", "role_name")`` -> ``"Role name"``."""
+    names = [p for p in loc if isinstance(p, str) and p != "body"]
+    if not names:
+        return "This field"
+    if names[-1] in _LABELS:
+        return _LABELS[names[-1]]
+    text = names[-1].replace("_", " ").strip()
+    for suffix in (" id", " no"):
+        if text.endswith(suffix) and text != suffix.strip():
+            text = text[: -len(suffix)] + {" id": "", " no": " number"}[suffix]
+    return text[:1].upper() + text[1:]
+
+
+def _friendly(err: dict) -> str:
+    """Pydantic's built-in messages ("String should have at least 2 characters")
+    name no field; say which field and what to enter instead."""
+    kind = err.get("type", "")
+    ctx = err.get("ctx") or {}
+    label = _label(err.get("loc", ()))
+    blank = isinstance(err.get("input"), str) and not err["input"].strip()
+    if kind == "missing" or (kind == "string_too_short" and blank):
+        return f"{label} is required."
+    if kind == "string_too_short":
+        return f"{label} must be at least {ctx.get('min_length')} characters."
+    if kind == "string_too_long":
+        return f"{label} must be at most {ctx.get('max_length')} characters."
+    if kind == "greater_than_equal":
+        return f"{label} must be {ctx.get('ge')} or more."
+    if kind == "greater_than":
+        return f"{label} must be more than {ctx.get('gt')}."
+    if kind == "less_than_equal":
+        return f"{label} must be {ctx.get('le')} or less."
+    if kind in ("int_parsing", "int_type", "int_from_float"):
+        return f"{label} must be a whole number."
+    return _readable(err.get("msg", ""))
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
@@ -86,7 +132,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         details = [
             {
                 "field": ".".join(str(p) for p in err.get("loc", []) if p != "body"),
-                "message": _readable(err.get("msg", "")),
+                "message": _friendly(err),
             }
             for err in exc.errors()
         ]

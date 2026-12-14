@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.config.settings import settings
 from app.integrations import openg2p_contract
 from app.models.enums import ApprovalType, Environment
-from app.schemas.common import ListQuery, ORMModel
+from app.schemas.common import ListQuery, ORMModel, strip_text
 
 _PRODUCT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,98}[a-z0-9]$")
 
@@ -100,20 +100,20 @@ class PmPolicy(BaseModel):
     @model_validator(mode="after")
     def _one_key(self):
         if bool(self.data_controller) == bool(self.use_case):
-            raise ValueError("Set one of data_controller (a registry) or use_case (name@major).")
+            raise ValueError("Data access policy: choose a registry or a use case.")
         if self.data_controller:
             if not _PM_IDENTIFIER.match(self.data_controller):
-                raise ValueError("data_controller: no spaces or '/', '?', '#', '%'.")
+                raise ValueError("Registry: no spaces or '/', '?', '#', '%'.")
             if not self.allowed_data_scopes:
-                raise ValueError(f"allowed_data_scopes: required for data controller '{self.data_controller}'.")
+                raise ValueError(f"Data scopes: enter at least one data scope for registry '{self.data_controller}'.")
         if self.use_case:
             if not _PM_USE_CASE.match(self.use_case):
-                raise ValueError(f"use_case: {self.use_case!r} must be 'name@major' (e.g. loan-profile@1).")
+                raise ValueError(f"Use case: {self.use_case!r} must be 'name@major' (e.g. loan-profile@1).")
             if self.allowed_data_scopes or self.allowed_purposes:
-                raise ValueError("A use-case policy takes no allowed_data_scopes or allowed_purposes.")
+                raise ValueError("A use-case policy takes no data scopes or purposes.")
         bad = [a for a in self.allowed_signing_algs if a not in PM_SIGNING_ALGS]
         if bad:
-            raise ValueError(f"allowed_signing_algs: unsupported {bad}; use {list(PM_SIGNING_ALGS)}.")
+            raise ValueError(f"Signing algorithms: unsupported {bad}; use {list(PM_SIGNING_ALGS)}.")
         return self
 
     @property
@@ -143,6 +143,11 @@ class ApiProductCreate(BaseModel):
     #: Data access in OpenG2P Partner Management that apps with this product ask for;
     #: None = none (the product only opens APIs at the gateway).
     pm_policy: PmPolicy | None = None
+
+    @field_validator("display_name", "description", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return strip_text(v)
 
     @field_validator("name")
     @classmethod

@@ -24,7 +24,8 @@ import { useToast } from "@/components/ui/toast";
 import { useListQuery } from "@/hooks/use-list-query";
 import { CATALOG_STALE_MS } from "@/lib/cache-times";
 import { contentApi } from "@/lib/services/masters";
-import { formatDate } from "@/lib/utils";
+import { type TermErrors, type TermForm, trimTerm, validateTerm } from "@/lib/term-form";
+import { cn, formatDate } from "@/lib/utils";
 import type { EmailTemplate, Faq, TermSection } from "@/types/api";
 
 type Tab = "faqs" | "terms" | "templates";
@@ -43,12 +44,6 @@ interface FaqForm {
   sort_order: number;
 }
 
-interface TermForm {
-  table_id?: number;
-  sidebar_title: string;
-  term_content: string;
-  sort_order: number;
-}
 
 export default function ContentPage() {
   const [tab, setTab] = React.useState<Tab>("faqs");
@@ -304,8 +299,15 @@ function TermsTab() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const list = useListQuery({ sortBy: "sort_order", sortDir: "asc" });
-  const [form, setForm] = React.useState<TermForm | null>(null);
+  const [form, setFormState] = React.useState<TermForm | null>(null);
+  const [termErrors, setTermErrors] = React.useState<TermErrors>({});
   const { confirm, dialog: confirmDialog } = useConfirm();
+
+  /** Opening, closing or editing the form drops the errors of the last save. */
+  function setForm(next: TermForm | null) {
+    setFormState(next);
+    setTermErrors({});
+  }
 
   const remove = useMutation({
     mutationFn: (section: TermSection) => contentApi.deleteTerm(section.table_id),
@@ -410,9 +412,13 @@ function TermsTab() {
           {form ? (
             <form
               className="space-y-4"
+              noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                save.mutate(form);
+                const values = trimTerm(form);
+                const errors = validateTerm(values);
+                setTermErrors(errors);
+                if (Object.keys(errors).length === 0) save.mutate(values);
               }}
             >
               <div className="space-y-2">
@@ -423,8 +429,16 @@ function TermsTab() {
                   id="sidebar_title"
                   value={form.sidebar_title}
                   onChange={(event) => setForm({ ...form, sidebar_title: event.target.value })}
+                  aria-invalid={Boolean(termErrors.sidebar_title)}
+                  aria-describedby={termErrors.sidebar_title ? "sidebar_title-error" : undefined}
+                  className={cn(termErrors.sidebar_title && "border-red-400")}
                   required
                 />
+                {termErrors.sidebar_title ? (
+                  <p id="sidebar_title-error" role="alert" className="text-xs font-medium text-red-600">
+                    {termErrors.sidebar_title}
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">
@@ -433,11 +447,18 @@ function TermsTab() {
                 </Label>
                 <Textarea
                   id="term_content"
-                  className="min-h-64 font-mono text-xs"
                   value={form.term_content}
                   onChange={(event) => setForm({ ...form, term_content: event.target.value })}
+                  aria-invalid={Boolean(termErrors.term_content)}
+                  aria-describedby={termErrors.term_content ? "term_content-error" : undefined}
+                  className={cn("min-h-64 font-mono text-xs", termErrors.term_content && "border-red-400")}
                   required
                 />
+                {termErrors.term_content ? (
+                  <p id="term_content-error" role="alert" className="text-xs font-medium text-red-600">
+                    {termErrors.term_content}
+                  </p>
+                ) : null}
               </div>
 
               <DialogFooter>

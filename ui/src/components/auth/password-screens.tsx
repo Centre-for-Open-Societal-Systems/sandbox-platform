@@ -97,7 +97,10 @@ function PasswordForm({ withCode = false, submitLabel, onSave }: PasswordFormPro
               inputMode="numeric"
               autoComplete="one-time-code"
               value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))}
+              onChange={(event) => {
+                setCode(event.target.value.replace(/\s/g, ""));
+                setError(null);
+              }}
               placeholder="6-digit code"
               maxLength={10}
               required
@@ -118,7 +121,10 @@ function PasswordForm({ withCode = false, submitLabel, onSave }: PasswordFormPro
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError(null);
+            }}
             placeholder="Create a password"
             required
             className={cn(FIELD_BASE, "pl-10 pr-10")}
@@ -163,7 +169,10 @@ function PasswordForm({ withCode = false, submitLabel, onSave }: PasswordFormPro
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
+            onChange={(event) => {
+              setConfirm(event.target.value);
+              setError(null);
+            }}
             placeholder="Repeat the password"
             required
             aria-invalid={mismatch}

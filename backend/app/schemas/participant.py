@@ -10,6 +10,7 @@ from pydantic import (
     BaseModel,
     EmailStr,
     Field,
+    ValidationInfo,
     computed_field,
     field_validator,
     model_validator,
@@ -59,11 +60,17 @@ class SignupRequest(BaseModel):
     def _strip(cls, v: str) -> str:
         return v.strip()
 
+    @field_validator("mobile_number")
+    @classmethod
+    def _mobile(cls, v: str, info: ValidationInfo) -> str:
+        # A field validator (not the model one) so a wrong number is reported
+        # against ``mobile_number`` and the form can mark that field. The
+        # country_code field is declared first, so it is already validated
+        # and upper-cased here.
+        return normalise_msisdn(v, info.data.get("country_code"))
+
     @model_validator(mode="after")
     def _finalise(self):
-        # Normalising here rather than in a field validator so the already
-        # upper-cased country_code is available to pick the format rules.
-        self.mobile_number = normalise_msisdn(self.mobile_number, self.country_code)
         if not self.declaration:
             raise ValueError("You must accept the terms and privacy policy.")
         return self

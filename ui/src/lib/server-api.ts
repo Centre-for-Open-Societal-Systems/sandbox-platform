@@ -17,7 +17,8 @@ function serverApiBaseUrl(): string {
 /**
  * GET a public API path from a server component. The page renders per request
  * (not at build time, when the API is unreachable) and the response is cached
- * for `revalidate` seconds.
+ * for `revalidate` seconds (0 = not cached: pages admins edit, e.g. FAQs and
+ * Terms, must show a save or hide at once).
  */
 export async function serverFetch(path: string, revalidate: number): Promise<Response> {
   await connection();

@@ -80,11 +80,15 @@ export function PmPolicyFields({
       {kind === "registry" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ap-pm-controller">Registry (data controller)</Label>
+            <Label htmlFor="ap-pm-controller" required>
+              Registry (data controller)
+            </Label>
             <Input
               id="ap-pm-controller"
               list="ap-pm-controllers"
               placeholder="e.g. farmer_registry"
+              required
+              title="Choose the registry whose data this product gives access to."
               value={value?.data_controller ?? ""}
               onChange={(event) => onChange({ ...value, data_controller: event.target.value.trim() })}
             />
@@ -97,10 +101,14 @@ export function PmPolicyFields({
             </datalist>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ap-pm-scopes">Data scopes</Label>
+            <Label htmlFor="ap-pm-scopes" required>
+              Data scopes
+            </Label>
             <Input
               id="ap-pm-scopes"
               placeholder="Comma-separated"
+              required
+              title="Enter at least one data scope."
               value={scopesText}
               onChange={(event) => setScopesText(event.target.value)}
               onBlur={() => onChange({ ...value, allowed_data_scopes: codes(scopesText) })}
@@ -136,11 +144,15 @@ export function PmPolicyFields({
 
       {kind === "use_case" ? (
         <div className="flex flex-col gap-2">
-          <Label htmlFor="ap-pm-use-case">Use case (name@major)</Label>
+          <Label htmlFor="ap-pm-use-case" required>
+            Use case (name@major)
+          </Label>
           <Input
             id="ap-pm-use-case"
             list="ap-pm-use-cases"
             placeholder="e.g. loan-profile@1"
+            required
+            title="Enter the use case as name@major, e.g. loan-profile@1."
             value={value?.use_case ?? ""}
             onChange={(event) => onChange({ ...value, use_case: event.target.value.trim() })}
           />

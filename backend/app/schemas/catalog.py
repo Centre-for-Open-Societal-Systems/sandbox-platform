@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, Field, field_validator
 
 from app.models.enums import ApiType, Environment, HttpMethod
-from app.schemas.common import ListQuery, ORMModel
+from app.schemas.common import ListQuery, ORMModel, strip_text
 
 
 # ----------------------------------------------------------------- products
@@ -34,6 +34,11 @@ class ProductCreate(BaseModel):
     #: Served through the API gateway: endpoints without their own upstream
     #: URL are called on the gateway proxy (see GATEWAY_* settings).
     is_gateway_published: bool = False
+
+    @field_validator("product_name", "display_name", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return strip_text(v)
 
 
 class ProductUpdate(ProductCreate):
@@ -152,10 +157,17 @@ class EndpointCreate(BaseModel):
     mapper_id: int | None = None
     sort_order: int = 0
 
+    @field_validator("display_name", "endpoint_url", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return strip_text(v)
+
     @field_validator("endpoint_url")
     @classmethod
     def _leading_slash(cls, v: str) -> str:
         v = v.strip()
+        if not v or v == "/":
+            raise ValueError("Enter the end-point path, e.g. /farmers/search.")
         return v if v.startswith(("/", "http://", "https://")) else f"/{v}"
 
     @field_validator("uat_api_url", "prod_api_url")

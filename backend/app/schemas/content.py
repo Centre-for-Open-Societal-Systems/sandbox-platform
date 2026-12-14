@@ -6,13 +6,20 @@ from datetime import date, datetime
 from typing import Any
 
 from fastapi import UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import ListQuery, ORMModel
 
 
+class _CmsInput(BaseModel):
+    """Content typed in the console: surrounding spaces are dropped before the
+    length checks, so a title of only spaces is rejected (SANDBOX-194)."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
 # --------------------------------------------------------------------- faqs
-class FaqTypeCreate(BaseModel):
+class FaqTypeCreate(_CmsInput):
     faq_type: str = Field(..., min_length=2, max_length=150)
     sort_order: int = 0
     locale: str = Field("en", max_length=10)
@@ -34,7 +41,7 @@ class FaqTypeOut(ORMModel):
     faq_count: int = 0
 
 
-class FaqCreate(BaseModel):
+class FaqCreate(_CmsInput):
     type_id: int = Field(..., ge=1)
     question: str = Field(..., min_length=3, max_length=1000)
     answer: str = Field(..., min_length=1)
@@ -71,7 +78,7 @@ class FaqGroupOut(BaseModel):
 
 
 # ------------------------------------------------------ terms and conditions
-class TermCreate(BaseModel):
+class TermCreate(_CmsInput):
     sidebar_title: str = Field(..., min_length=2, max_length=500)
     term_content: str = Field(..., min_length=1)
     sort_order: int = 0

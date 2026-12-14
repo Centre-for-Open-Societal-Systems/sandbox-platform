@@ -42,10 +42,21 @@ const EMPTY_FORM: ApiProductPayload = {
   pm_policy: null,
 };
 
-/** Empty input = no limit. */
+/** Empty input = no limit. Anything else is kept as typed (even -5 or 0), so the
+ * field's min=1 check reports it instead of it turning silently into "No limit". */
 function limitValue(text: string): number | null {
-  const value = Math.floor(Number(text));
-  return text.trim() && value > 0 ? value : null;
+  return text.trim() ? Number(text) : null;
+}
+
+/** Why the form cannot be saved as it stands, or null. */
+function apiProductFormError(
+  form: Pick<ApiProductPayload, "display_name" | "endpoint_ids" | "pm_policy">,
+): string | null {
+  if (!form.display_name.trim()) return "Display name is required.";
+  if (form.endpoint_ids.length === 0 && !form.pm_policy) {
+    return "Pick at least one end-point (or set a data access policy): a product with neither grants nothing.";
+  }
+  return null;
 }
 
 /** "Farmer Registry - Read" -> "farmer-registry-read". */
@@ -321,6 +332,11 @@ function ApiProductDialog({
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
+              const problem = apiProductFormError(form);
+              if (problem) {
+                notify(problem, "error");
+                return;
+              }
               save.mutate();
             }}
           >
@@ -390,6 +406,7 @@ function ApiProductDialog({
                   id="ap-rate-minute"
                   type="number"
                   min={1}
+                  step={1}
                   inputMode="numeric"
                   placeholder="No limit"
                   value={form.rate_limit_per_minute ?? ""}
@@ -402,6 +419,7 @@ function ApiProductDialog({
                   id="ap-quota-day"
                   type="number"
                   min={1}
+                  step={1}
                   inputMode="numeric"
                   placeholder="No limit"
                   value={form.quota_per_day ?? ""}

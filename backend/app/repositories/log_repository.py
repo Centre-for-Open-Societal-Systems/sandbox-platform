@@ -179,19 +179,18 @@ class ApiLogRepository(BaseRepository[ApiLog]):
         limit: int,
         country_code: str | None = None,
     ) -> list:
-        """One page of participants that made at least one call, for the partner filter.
+        """One page of participants for the partner filter of API Usage and API History.
 
-        Uses EXISTS on the ``participant_id`` index rather than a DISTINCT over
-        the whole log, so it stays cheap with many partners and many calls.
+        Every participant that is not deleted, whether or not it has made a call
+        yet (SANDBOX-177): filtering on one with no calls just shows no rows.
         """
-        has_calls = select(ApiLog.id).where(ApiLog.participant_id == Participant.participant_id).exists()
         stmt = select(
             Participant.participant_id,
             Participant.company_name,
             Participant.first_name,
             Participant.last_name,
             Participant.email_id,
-        ).where(has_calls)
+        ).where(Participant.is_deleted.is_(False))
         if country_code:
             stmt = stmt.where(Participant.country_code == country_code)
         stmt = apply_search(

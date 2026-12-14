@@ -203,12 +203,13 @@ def _lookup(client, headers, kind, **body):
 
 
 def test_partner_lookup_search_and_infinite_scroll(client, admin_headers, usage_data, db_session):
-    # 45 more partners with calls, and one without (never offered).
+    # 45 more partners with calls, one without (offered too, SANDBOX-177) and a deleted one (never offered).
     for index in range(45):
         partner = _partner(db_session, f"Gamma {index:02d}", f"gamma{index:02d}@example.org")
         db_session.add(ApiLog(participant_id=partner.participant_id, country_code="ET", status_code=200,
                               method="GET", endpoint_url="/v1/x", log_timestamp=DAY))
     _partner(db_session, "Silent Co", "silent@example.org")
+    _partner(db_session, "Gone Co", "gone@example.org").is_deleted = True
     db_session.commit()
 
     seen, page = [], 1
@@ -219,9 +220,10 @@ def test_partner_lookup_search_and_infinite_scroll(client, admin_headers, usage_
         if not data["has_more"]:
             break
         page += 1
-    assert page == 3  # 48 partners in pages of 20
-    assert len(seen) == 48 == len({row["id"] for row in seen})
-    assert "Silent Co" not in {row["label"] for row in seen}
+    assert page == 3  # 49 partners in pages of 20
+    assert len(seen) == 49 == len({row["id"] for row in seen})
+    assert "Silent Co" in {row["label"] for row in seen}
+    assert "Gone Co" not in {row["label"] for row in seen}
     assert seen[0] == {"id": usage_data["alpha"].participant_id, "label": "Alpha Agri", "hint": "alpha@example.org"}
 
     found = _lookup(client, admin_headers, "partners", search="GAMMA 1")

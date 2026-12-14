@@ -30,6 +30,7 @@ import { useToast } from "@/components/ui/toast";
 import { REFERENCE_STALE_MS } from "@/lib/cache-times";
 import { ApiError } from "@/lib/api-client";
 import { DIAL_CODES, config } from "@/lib/config";
+import { MOBILE_LENGTHS, mobileDigits, mobileNumberError } from "@/lib/phone";
 import { PASSWORD_RULES } from "@/lib/password-rules";
 import { publicApi, participantApi } from "@/lib/services/participant";
 import { cn } from "@/lib/utils";
@@ -116,6 +117,14 @@ function SectionTitle({ number, children }: { number: number; children: React.Re
   );
 }
 
+/** The API reports a wrong number against ``mobile_number``. */
+function isMobileFieldError(caught: ApiError): boolean {
+  return (
+    Array.isArray(caught.details) &&
+    caught.details.some((item) => (item as { field?: unknown } | null)?.field === "mobile_number")
+  );
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const { notify } = useToast();
@@ -131,6 +140,9 @@ export default function RegisterPage() {
   const [otp, setOtp] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // Shown under the mobile number field (SANDBOX-175).
+  const [mobileError, setMobileError] = React.useState<string | null>(null);
+  const mobileRef = React.useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   const categories = useQuery({
@@ -141,11 +153,24 @@ export default function RegisterPage() {
 
   function set<K extends keyof SignupForm>(key: K, value: SignupForm[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+    if (key === "mobile_number" || key === "country_code") setMobileError(null);
+  }
+
+  function showMobileError(message: string) {
+    setMobileError(message);
+    mobileRef.current?.focus();
   }
 
   async function submitSignup(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+
+    const mobileProblem = mobileNumberError(form.mobile_number, form.country_code);
+    if (mobileProblem) {
+      showMobileError(mobileProblem);
+      return;
+    }
+    setMobileError(null);
 
     if (form.password !== form.confirm_password) {
       setError("The two passwords do not match.");
@@ -177,7 +202,11 @@ export default function RegisterPage() {
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : "Registration could not be completed.");
+      if (caught instanceof ApiError && isMobileFieldError(caught)) {
+        showMobileError(caught.message);
+      } else {
+        setError(caught instanceof ApiError ? caught.message : "Registration could not be completed.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -212,6 +241,7 @@ export default function RegisterPage() {
   }
 
   const dialCode = DIAL_CODES[form.country_code] ?? "";
+  const mobileLength = MOBILE_LENGTHS[form.country_code];
   const passwordsMismatch = form.confirm_password.length > 0 && form.password !== form.confirm_password;
 
   return (
@@ -382,18 +412,32 @@ export default function RegisterPage() {
                           <div className="relative flex-1">
                             <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <input
+                              ref={mobileRef}
                               id="mobile_number"
-                              inputMode="tel"
+                              type="tel"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
                               autoComplete="tel-national"
-                              placeholder="Without leading zero"
+                              placeholder={mobileLength ? `${mobileLength}-digit number` : "Mobile number"}
                               value={form.mobile_number}
-                              onChange={(event) => set("mobile_number", event.target.value)}
+                              // Digits only, no leading 0: the country code comes from the list beside it.
+                              onChange={(event) => set("mobile_number", mobileDigits(event.target.value, form.country_code))}
                               required
-                              className={FIELD}
+                              aria-invalid={Boolean(mobileError)}
+                              aria-describedby={mobileError ? "mobile_number-error" : "mobile_number-hint"}
+                              className={cn(FIELD, mobileError && "border-red-400")}
                             />
                           </div>
                         </div>
-                        <p className="text-xs text-slate-500">Saved as +{dialCode} followed by your number.</p>
+                        {mobileError ? (
+                          <p id="mobile_number-error" role="alert" className="text-xs font-medium text-red-600">
+                            {mobileError}
+                          </p>
+                        ) : (
+                          <p id="mobile_number-hint" className="text-xs text-slate-500">
+                            {mobileLength ? `${mobileLength} digits, saved` : "Saved"} as +{dialCode} followed by your number.
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
