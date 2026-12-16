@@ -63,6 +63,9 @@ class GatewayRoute:
     #: API key header (``key-auth``) the route also checks next to ``auth_header``,
     #: e.g. a sandbox app key on top of a user's bearer token.
     key_header: str | None = None
+    #: Hosts the route answers on, when it is matched by host (several services share
+    #: one APISIX and are told apart by it). Empty = it answers on any host.
+    hosts: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -208,6 +211,7 @@ def _read_apisix(client: httpx.Client) -> GatewaySnapshot:
                 auth_hint=auth_hint,
                 skipped=skipped,
                 key_header=_key_header(plugins),
+                hosts=route.get("hosts") or ([route["host"]] if route.get("host") else []),
             )
         )
     return GatewaySnapshot(
@@ -281,6 +285,7 @@ def _read_kong(client: httpx.Client) -> GatewaySnapshot:
                 auth_header=auth_header,
                 auth_hint=auth_hint,
                 skipped=skipped,
+                hosts=route.get("hosts") or [],
             )
         )
     return GatewaySnapshot(
