@@ -45,8 +45,8 @@ config:
     sync:
       # oauth only reads the routes: GATEWAY_ADMIN_TOKEN in the Secret is the APISIX viewer key.
       # The Admin API admits by source IP: the API Pod comes from the RKE2 Pod CIDR (10.42.0.0/16).
-      # Off until GATEWAY_ADMIN_TOKEN is in the Secret.
-      enabled: false
+      # On: GATEWAY_ADMIN_TOKEN (APISIX viewer key) is in oan-sandbox-secrets on QA since 2026-12-08.
+      enabled: true
       type: apisix
       adminUrl: http://apisix-admin.api6-gateway.svc.cluster.local:9180
     # On with Keycloak (oauth needs it): app keys become Keycloak OAuth clients.
@@ -78,7 +78,7 @@ secret:
   create: true
   # Keys only an operator has, checked by deploy-cluster.sh before helm. None while Keycloak and the
   # APISIX sync are off; with them on: [KEYCLOAK_LOGIN_CLIENT_SECRET, KEYCLOAK_ADMIN_CLIENT_SECRET, GATEWAY_ADMIN_TOKEN]
-  operatorKeys: []
+  operatorKeys: [GATEWAY_ADMIN_TOKEN]
 
 dbInit:
   enabled: true
