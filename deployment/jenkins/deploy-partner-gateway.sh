@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs or upgrades the oan-partner-gateway release (chart deploy/apisix-partner-gateway/k8s: the partner
-# APIs sandbox apps call) on the QA cluster, from the deploy agent (label oan-ci-deploy), after the oan-sandbox
-# release. Like oan_grievance_service's ci/deploy-gateway.sh: the chart only holds ApisixRoute, ApisixUpstream and
+# APIs sandbox apps call). staging: on the QA cluster from the deploy agent (label oan-ci-deploy), after the
+# oan-sandbox release. develop: on the oan_dev k3s VM, piped over SSH like deploy.sh (GATEWAY_VALUES=
+# helm/environments/dev/oan-partner-gateway.yaml; the VM has the chart and values, no git). Like oan_grievance_service's ci/deploy-gateway.sh: the chart only holds ApisixRoute, ApisixUpstream and
 # ApisixPluginConfig objects, which the APISIX Ingress Controller of the api6-gateway release picks up from
 # any namespace, so it is installed into the sandbox namespace, where the deployer can write.
 #
@@ -11,7 +12,7 @@
 # Needs helm and kubectl on the agent. The routes are generated from apis.yaml and committed; run
 # generate_k8s_chart.py and commit when apis.yaml changes (deploy/apisix-partner-gateway/README.md).
 set -euo pipefail
-: "${KUBECONFIG:?KUBECONFIG is required (credential oan-qa-kubeconfig)}"
+export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}"
 
 RELEASE="${GATEWAY_RELEASE:-oan-partner-gateway}"
 NS="${NAMESPACE:-sandbox}"
@@ -21,12 +22,12 @@ VALUES="${GATEWAY_VALUES:-helm/environments/staging/oan-partner-gateway.yaml}"
 test -f "$VALUES" || { echo "Values file $VALUES is missing" >&2; exit 1; }
 
 # The generated chart must match apis.yaml (needs python3 with PyYAML; skipped otherwise).
-if python3 -c 'import yaml' 2>/dev/null; then
+if [ -d .git ] && python3 -c 'import yaml' 2>/dev/null; then
   python3 deploy/apisix-partner-gateway/generate_k8s_chart.py
   git diff --exit-code -- deploy/apisix-partner-gateway \
     || { echo "deploy/apisix-partner-gateway is out of date with apis.yaml: run generate_k8s_chart.py and commit" >&2; exit 1; }
 else
-  echo "=== PyYAML not importable: skipping the generator drift check ==="
+  echo "=== not a git checkout or no PyYAML: skipping the generator drift check ==="
 fi
 
 # The rate limiter's Redis ships with the APISIX release, whose name carries a suffix that changes on every
