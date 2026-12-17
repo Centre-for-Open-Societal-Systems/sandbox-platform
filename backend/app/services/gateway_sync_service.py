@@ -10,10 +10,9 @@ end-points already flagged "served through the API gateway":
   service's end-point with the closest path, else in the product of its
   gateway service (created on first sight, keyed by ``Product.gateway_product_id``);
 * gateway end-points the gateway no longer serves are reported, not deleted.
-* a route matched by host (services sharing one APISIX) gives its end-points
-  that host as their upstream URL for the pulled environment, when they have
-  none and it is not the configured gateway URL's own host, so try-it calls
-  the host the route is served on.
+* the host a route is served on (its own, else its service's) gives its
+  end-points their upstream URL for the pulled environment (``https://<host>``),
+  so the gateway, not a shared gateway URL, says where each end-point is called.
 
 ``dry_run`` computes the same report and rolls everything back, so the console
 can show what a pull would change before it is applied.
@@ -33,7 +32,6 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlsplit
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
@@ -46,7 +44,7 @@ from app.integrations import gateway
 from app.models.catalog import Endpoint, Product
 from app.models.enums import Environment
 from app.repositories.catalog_repository import ProductRepository
-from app.services import app_gateway_service, audit_service, sandbox_service
+from app.services import app_gateway_service, audit_service
 from app.services.audit_service import Action
 
 logger = get_logger(__name__)
@@ -355,7 +353,11 @@ def _refresh(
     admin: AdminPrincipal | None,
     environment: Environment,
 ) -> list[str]:
-    """Fill in what the gateway knows and the end-point lacks; never overwrite."""
+    """Fill in what the gateway knows and the end-point lacks; never overwrite.
+
+    The one exception is the upstream URL: the gateway's host is the source of it,
+    so a changed host is applied.
+    """
     # Matched end-points are already served through the gateway (on themselves
     # or their product), so the flag is not touched.
     changes: list[str] = []
@@ -381,27 +383,16 @@ def _refresh(
     return changes
 
 
-def _route_base(route: gateway.GatewayRoute, environment: Environment) -> str | None:
-    """``https://<host>`` the route answers on, when that is not the configured gateway's own host.
-
-    Gateways shared by several services match routes by host (A2C, grievance, ...), so the
-    path alone does not reach the route on the one configured gateway URL. A host-less or
-    wildcard route, or one on the configured gateway's host, needs nothing of its own.
-    """
-    host = next((h for h in route.hosts if h and "*" not in h), None)
-    if host is None:
-        return None
-    configured = urlsplit(sandbox_service.gateway_url(environment) or "").hostname
-    return None if configured == host else f"https://{host}"
-
-
 def _set_upstream(endpoint: Endpoint, route: gateway.GatewayRoute, environment: Environment) -> bool:
-    """Fill the pulled environment's upstream URL from the route's host; never overwrite one."""
-    base = _route_base(route, environment)
-    field = "prod_api_url" if environment == Environment.PRODUCTION else "uat_api_url"
-    if base is None or getattr(endpoint, field):
+    """Save the route's base URL (from its gateway host) as the pulled environment's
+    upstream URL. A route on any host leaves the end-point's URL as it is.
+    """
+    if not route.base_url:
         return False
-    setattr(endpoint, field, base)
+    field = "prod_api_url" if environment == Environment.PRODUCTION else "uat_api_url"
+    if getattr(endpoint, field) == route.base_url:
+        return False
+    setattr(endpoint, field, route.base_url)
     return True
 
 
