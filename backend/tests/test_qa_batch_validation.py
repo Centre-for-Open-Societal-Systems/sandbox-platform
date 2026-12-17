@@ -22,7 +22,8 @@ def test_endpoint_with_blank_display_name_or_path_is_rejected(client, admin_head
     # SANDBOX-182
     product = client.post("/oan/admin/products", headers=admin_headers, json={"product_name": "Farmer"})
     product_id = product.json()["data"]["product_id"]
-    base = {"product_id": product_id, "display_name": "Search", "endpoint_url": "/farmers/search"}
+    base = {"product_id": product_id, "display_name": "Search", "endpoint_url": "/farmers/search",
+            "uat_api_url": "https://farmer.example.org"}
 
     assert _error(client.post("/oan/admin/endpoints", headers=admin_headers,
                               json={**base, "display_name": "   "}))["field"] == "display_name"
@@ -86,3 +87,29 @@ def test_participant_failed_sign_in_and_logout_are_tracked_with_a_name(
     assert failed.actor_type == "participant"
     assert failed.actor_name == verified_participant.display_name
     assert rows["PARTICIPANT_LOGOUT"].actor_name == verified_participant.display_name
+
+
+def test_manual_endpoint_needs_a_uat_base_url(client, admin_headers):
+    product = client.post("/oan/admin/products", headers=admin_headers, json={"product_name": "Grievance"})
+    product_id = product.json()["data"]["product_id"]
+    base = {"product_id": product_id, "display_name": "List grievances", "endpoint_url": "/v1/grievances",
+            "method": "GET"}
+
+    for missing in ({}, {"uat_api_url": ""}, {"uat_api_url": "   "}):
+        error = _error(client.post("/oan/admin/endpoints", headers=admin_headers, json={**base, **missing}))
+        assert error["field"] == "uat_api_url"
+
+    created = client.post("/oan/admin/endpoints", headers=admin_headers,
+                          json={**base, "uat_api_url": " https://grievance.example.org "})
+    assert created.status_code == 200, created.text
+    endpoint_id = created.json()["data"]["endpoint_id"]
+    detail = client.get(f"/oan/admin/endpoints/{endpoint_id}", headers=admin_headers).json()["data"]
+    assert detail["uat_api_url"] == "https://grievance.example.org"
+
+    # Editing other fields keeps the URL; clearing it is refused.
+    edited = client.put("/oan/admin/endpoints", headers=admin_headers,
+                        json={"endpoint_id": endpoint_id, "display_name": "All grievances"})
+    assert edited.status_code == 200, edited.text
+    error = _error(client.put("/oan/admin/endpoints", headers=admin_headers,
+                              json={"endpoint_id": endpoint_id, "uat_api_url": ""}))
+    assert error["field"] == "uat_api_url"

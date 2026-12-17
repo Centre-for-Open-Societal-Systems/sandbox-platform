@@ -185,6 +185,7 @@ def test_duplicate_endpoint_route_is_rejected(client, admin_headers):
         "display_name": "Fetch farmer",
         "endpoint_url": "/farmers/{farmerId}",
         "method": "GET",
+        "uat_api_url": "https://farmer.example.org",
     }
 
     assert (
@@ -211,6 +212,7 @@ def test_public_catalogue_only_lists_published_products(client, admin_headers):
             "display_name": "Fetch farmer",
             "endpoint_url": "/farmers/{farmerId}",
             "method": "GET",
+            "uat_api_url": "https://farmer.example.org",
         },
     )
 
