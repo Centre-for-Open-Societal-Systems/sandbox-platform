@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Eye, EyeOff, KeyRound, Loader2, Play, Plus, RotateCcw, Send, Trash2, Wand2 } from "lucide-react";
 
@@ -195,6 +195,34 @@ function SandboxConsole({ productId, endpointId }: { productId: number; endpoint
   if (!seeded && sampleData) {
     setSeeded(true);
     resetToSample();
+  }
+
+  // Opened from My Apps ("Try" next to an API): call as that app. Its
+  // environment is switched to first, since only that environment's apps are callable.
+  const wantedApp = useSearchParams().get("app") ?? "";
+  // The app's environment, when this deployment offers it (else the app is not callable here).
+  const wantedAppEnvironment = available.find(
+    (env) => env === appsQuery.data?.find((app) => app.app_id === wantedApp)?.environment,
+  );
+  React.useEffect(() => {
+    if (wantedAppEnvironment && wantedAppEnvironment !== environment) {
+      setEnvironment(wantedAppEnvironment);
+    }
+    // Only on arrival: the participant may switch the environment afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedAppEnvironment]);
+  const [wantedAppApplied, setWantedAppApplied] = React.useState(false);
+  if (
+    !wantedAppApplied &&
+    wantedApp &&
+    seeded &&
+    appsQuery.data &&
+    (!wantedAppEnvironment || wantedAppEnvironment === environment)
+  ) {
+    setWantedAppApplied(true);
+    if (callableApps.some((app) => app.app_id === wantedApp)) {
+      selectApp(wantedApp);
+    }
   }
 
   const methodHasBody = endpointQuery.data?.method !== "GET";

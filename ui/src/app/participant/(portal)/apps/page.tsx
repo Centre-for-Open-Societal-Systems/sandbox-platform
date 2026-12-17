@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   Loader2,
   PackagePlus,
   Pencil,
+  Play,
   Plus,
   ShieldAlert,
   Trash2,
@@ -422,6 +424,7 @@ function AppCard({
                 <AppProductItem
                   key={p.api_product_id}
                   product={p}
+                  tryAppId={active && activeKeys.length > 0 && p.status === 1 ? app.app_id : null}
                   canWithdraw={p.status !== 3 && !blocked}
                   withdrawing={withdraw.isPending}
                   onWithdraw={async () => {
@@ -594,11 +597,14 @@ function AppCard({
 /** One API product on an app: status, limits, its APIs (expandable) and Withdraw. */
 function AppProductItem({
   product: p,
+  tryAppId,
   canWithdraw,
   withdrawing,
   onWithdraw,
 }: {
   product: AppSubscription;
+  /** The app to call as from "Try"; null while the app or product cannot be called. */
+  tryAppId: string | null;
   canWithdraw: boolean;
   withdrawing: boolean;
   onWithdraw: () => void;
@@ -645,6 +651,19 @@ function AppProductItem({
                 <span className="font-medium text-ink">{e.display_name || e.endpoint_url}</span>
                 <code className="truncate font-mono text-subtle">{e.endpoint_url}</code>
                 {e.product_name ? <span className="ml-auto text-subtle">{e.product_name}</span> : null}
+                {tryAppId ? (
+                  <Link
+                    href={`/participant/product/${e.product_id}/${e.endpoint_id}?app=${encodeURIComponent(tryAppId)}`}
+                    className={cn(
+                      "inline-flex items-center gap-1 font-medium text-brand-bright hover:underline",
+                      !e.product_name && "ml-auto",
+                    )}
+                    title="Open this API in the sandbox, calling as this app"
+                  >
+                    <Play className="h-3 w-3" aria-hidden />
+                    Try
+                  </Link>
+                ) : null}
               </li>
             ))}
           </ul>
