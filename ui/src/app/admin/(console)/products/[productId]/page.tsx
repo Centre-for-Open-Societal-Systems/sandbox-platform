@@ -106,7 +106,7 @@ export default function ProductDetailsPage() {
         method: values.method,
         api_type: values.api_type,
         description: values.description || null,
-        uat_api_url: values.uat_api_url || null,
+        uat_api_url: values.uat_api_url.trim(),
         prod_api_url: values.prod_api_url || null,
         sort_order: Number(values.sort_order) || 0,
         api_keywords: values.api_keywords
@@ -356,13 +356,18 @@ export default function ProductDetailsPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="uat_api_url">UAT URL</Label>
+                <Label htmlFor="uat_api_url" required>
+                  UAT URL
+                </Label>
                 <Input
                   id="uat_api_url"
                   className="font-mono text-xs"
                   value={form.uat_api_url}
                   onChange={(event) => setForm({ ...form, uat_api_url: event.target.value })}
-                  placeholder="Base URL (blank = API gateway or mock)"
+                  placeholder="https://api.example.org"
+                  required
+                  pattern="\s*https?://\S+\s*"
+                  title="Base URL the path is appended to, starting with http:// or https://."
                 />
               </div>
 

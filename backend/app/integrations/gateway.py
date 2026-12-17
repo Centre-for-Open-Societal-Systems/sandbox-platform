@@ -32,6 +32,9 @@ logger = get_logger(__name__)
 
 #: Methods that describe an API operation; OPTIONS / HEAD routes are plumbing.
 OPERATION_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+#: Scheme of the base URL built from a gateway host: APISIX stores hosts only, and
+#: every shared gateway serves its hosts over TLS.
+BASE_URL_SCHEME = "https"
 
 _APISIX_PARAM = re.compile(r"/:([A-Za-z_][A-Za-z0-9_]*)")
 _KONG_NAMED_GROUP = re.compile(r"\(\?<([A-Za-z_][A-Za-z0-9_]*)>\[\^/\]\+\)")
@@ -63,6 +66,9 @@ class GatewayRoute:
     #: API key header (``key-auth``) the route also checks next to ``auth_header``,
     #: e.g. a sandbox app key on top of a user's bearer token.
     key_header: str | None = None
+    #: Base URL the route is served on: ``https://`` + the host the gateway matches it
+    #: on (the route's own, else its service's). None = it answers on any host.
+    base_url: str | None = None
 
 
 @dataclass(slots=True)
@@ -208,6 +214,8 @@ def _read_apisix(client: httpx.Client) -> GatewaySnapshot:
                 auth_hint=auth_hint,
                 skipped=skipped,
                 key_header=_key_header(plugins),
+                base_url=_host_base_url(route.get("hosts") or [route.get("host")],
+                                        service.get("hosts") or [service.get("host")]),
             )
         )
     return GatewaySnapshot(
@@ -249,6 +257,20 @@ def apisix_uri_to_path(uri: str) -> str | None:
     return _APISIX_PARAM.sub(lambda m: "/{" + m.group(1) + "}", uri)
 
 
+def _host_base_url(*host_lists: list[str | None]) -> str | None:
+    """``https://<host>`` for the first concrete host of the first list that has one.
+
+    Services sharing one gateway are told apart by host, and the APISIX Ingress
+    Controller puts that host on the service, not the route. Wildcard hosts name no
+    single base URL and are skipped.
+    """
+    for hosts in host_lists:
+        host = next((h.strip() for h in hosts if h and h.strip() and "*" not in h), None)
+        if host:
+            return f"{BASE_URL_SCHEME}://{host}"
+    return None
+
+
 # ------------------------------------------------------------------ Kong
 def _read_kong(client: httpx.Client) -> GatewaySnapshot:
     services = {item["id"]: item for item in _kong_list(client, "/services")}
@@ -281,6 +303,7 @@ def _read_kong(client: httpx.Client) -> GatewaySnapshot:
                 auth_header=auth_header,
                 auth_hint=auth_hint,
                 skipped=skipped,
+                base_url=_host_base_url(route.get("hosts") or []),
             )
         )
     return GatewaySnapshot(

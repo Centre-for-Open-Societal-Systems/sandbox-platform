@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from app.models.enums import ApiType, Environment, HttpMethod
 from app.schemas.common import ListQuery, ORMModel, strip_text
@@ -139,7 +139,9 @@ class EndpointCreate(BaseModel):
     country_code: str | None = Field(None, max_length=2)
     area_scoped: bool = False
 
-    uat_api_url: str | None = None
+    #: Base URL the end-point is called on in UAT. Required: a manually added
+    #: end-point always names where it is served (the path is appended to it).
+    uat_api_url: str
     prod_api_url: str | None = None
     redirect_url: str | None = None
     #: Call through the API gateway when no upstream URL is set.
@@ -172,9 +174,14 @@ class EndpointCreate(BaseModel):
 
     @field_validator("uat_api_url", "prod_api_url")
     @classmethod
-    def _http_url(cls, v: str | None) -> str | None:
-        """Upstream base URLs: plain http(s) only, no credentials in the URL."""
+    def _http_url(cls, v: str | None, info: ValidationInfo) -> str | None:
+        """Upstream base URLs: plain http(s) only, no credentials in the URL.
+
+        The UAT URL may not be blank; the production URL may (no production yet).
+        """
         if not v or not v.strip():
+            if info.field_name == "uat_api_url":
+                raise ValueError("UAT URL is required, e.g. https://api.example.org.")
             return None
         v = v.strip()
         parts = urlsplit(v)
@@ -188,6 +195,8 @@ class EndpointCreate(BaseModel):
 class EndpointUpdate(EndpointCreate):
     endpoint_id: int = Field(..., ge=1)
     product_id: int | None = Field(None, ge=1)
+    #: Left out = unchanged; sent, it may not be blank (see ``_http_url``).
+    uat_api_url: str | None = None
     display_name: str | None = Field(None, min_length=2, max_length=500)
     endpoint_url: str | None = Field(None, min_length=1, max_length=2000)
 
