@@ -399,6 +399,28 @@ pipeline {
       }
     }
 
+    // develop -> the partner APIs' APISIX routes (chart deploy/apisix-partner-gateway/k8s, release
+    // oan-partner-gateway) on the oan_dev k3s VM, over SSH after the sandbox deploy. Into the sandbox namespace:
+    // the Ingress Controller reads the routes from there. UNSTABLE (not failed) when it fails.
+    stage('Deploy partner gateway (develop)') {
+      when { expression { env.BRANCH_NAME == null || env.BRANCH_NAME == 'develop' } }
+      steps {
+        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'oan-services-dev-ssh', keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER'),
+          ]) {
+            sh '''
+              SSH="ssh -i $SSH_KEY -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$WORKSPACE/deployment/jenkins/known_hosts -o ServerAliveInterval=30 $SSH_USER@$SSH_HOST"
+              tar -czf - deploy/apisix-partner-gateway/k8s helm/environments/dev/oan-partner-gateway.yaml \
+                  deployment/jenkins/deploy-partner-gateway.sh \
+                | $SSH 'rm -rf ~/oan-partner-gateway-deploy && mkdir -p ~/oan-partner-gateway-deploy && tar -xzf - -C ~/oan-partner-gateway-deploy'
+              $SSH "cd ~/oan-partner-gateway-deploy && GATEWAY_VALUES=helm/environments/dev/oan-partner-gateway.yaml bash deployment/jenkins/deploy-partner-gateway.sh"
+            '''
+          }
+        }
+      }
+    }
+
     // staging: promote. Resolves the unique tag to deploy (here, because the deploy agent has
     // no AWS access): this build's, or after a skipped web build the newest
     // <chart version>-staging.<N> already on this commit's staging web image. Then tags
@@ -471,6 +493,24 @@ pipeline {
             } else if (rc != 0) {
               error("Staging deploy failed (exit ${rc})")
             }
+          }
+        }
+      }
+    }
+
+    // staging -> the partner APIs' APISIX routes (chart deploy/apisix-partner-gateway/k8s, release
+    // oan-partner-gateway) on the QA cluster, after the oan-sandbox release, as oan_grievance_service installs
+    // its gateway chart. Installed into the sandbox namespace; the Ingress Controller reads the routes from
+    // there. UNSTABLE (not failed) when it fails: the sandbox itself already runs.
+    stage('staging → QA cluster (partner gateway)') {
+      when { beforeAgent true; branch 'staging' }
+      agent { label 'oan-ci-deploy' }
+      options { timeout(time: 15, unit: 'MINUTES') }
+      steps {
+        checkout scm
+        catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+          withCredentials([file(credentialsId: 'oan-qa-kubeconfig', variable: 'KUBECONFIG')]) {
+            sh 'bash deployment/jenkins/deploy-partner-gateway.sh'
           }
         }
       }

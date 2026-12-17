@@ -1,0 +1,60 @@
+# Values for the oan-partner-gateway chart (deploy/apisix-partner-gateway/k8s) on the oan_dev k3s node: the partner APIs
+# that sandbox apps call, behind the dev APISIX with the app's OAuth token in X-Partner-Token.
+# Installed by the develop build (Jenkinsfile stage "Deploy partner gateway (develop)") into namespace `sandbox`
+# over SSH, like oan-sandbox itself: the oan-dev-kubeconfig deployer has no role in that namespace. The APISIX
+# Ingress Controller reads the routes from any namespace.
+# The sandbox's gateway.uatUrl (oan-sandbox.yaml) is https://<hosts>.
+
+ingressClassName: apisix
+
+# The public host partners call. No `tls`: APISIX terminates TLS for every *.development.oanstaging.com host with
+# one wildcard (oan-helm environments/dev/values/oan-apisix-gateway.yaml, ApisixTls edge-wildcard), so no ApisixTls is created.
+hosts:
+  - partner-api.development.oanstaging.com
+
+tls:
+  secretName: ""
+
+# The sandbox's realm on dev (config.keycloak.realm in oan-sandbox.yaml), as Keycloak writes it into tokens.
+# audience stays empty until every app token carries it (the sandbox's config.gateway.tokenAudience).
+keycloak:
+  issuer: https://keycloak.development.oanstaging.com/realms/partner
+  audience: ""
+
+# Until every app is re-synced, a route is also granted by the route ids in the token (README, "Migration").
+legacyRouteIds: true
+
+upstreamTls:
+  secretName: ""
+  namespace: sandbox
+
+environmentRole: uat
+
+# The upstream hosts are the dev hosts of oan-helm environments/dev/values/oan-partner-gateway.yaml.
+consentManager:
+  portalApi:
+    enabled: true
+    host: consent-manager.development.oanstaging.com
+  partnerApi:
+    enabled: true
+    host: consent-manager-partner.development.oanstaging.com
+    basePath: /api/consent-manager-partner
+
+partnerManagement:
+  keysApi:
+    enabled: true
+    host: partner-management-partner-api.development.oanstaging.com
+
+aggregationLayer:
+  enabled: true
+  host: aggregation.development.oanstaging.com
+
+# Off until the sandbox runs with config.gateway.logIngest.enabled and the APISIX pods carry
+# OAN_SANDBOX_LOG_INGEST_AUTHORIZATION (README, "Call log").
+callLog:
+  enabled: false
+  url: ""
+
+# redis.host is set by the deploy script (the Redis Service of the APISIX release).
+redis:
+  host: ""

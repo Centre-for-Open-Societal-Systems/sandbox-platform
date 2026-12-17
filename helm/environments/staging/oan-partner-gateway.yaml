@@ -1,0 +1,60 @@
+# Values for the oan-partner-gateway chart (deploy/apisix-partner-gateway/k8s) on QA: the partner APIs
+# that sandbox apps call, behind the QA APISIX with the app's OAuth token in X-Partner-Token.
+# Installed by the Jenkins stage "staging → QA cluster (partner gateway)" into namespace `sandbox`
+# (deployment/jenkins/deploy-partner-gateway.sh): the deployer has no write access to api6-gateway, and
+# the APISIX Ingress Controller reads the routes from any namespace, as it does grievance's and a2c's.
+# The sandbox's gateway.uatUrl (oan-sandbox.yaml) is https://<hosts>.
+
+ingressClassName: apisix
+
+# The public host partners call. No `tls`: APISIX terminates TLS for every *.qa.oanstaging.com host with
+# one wildcard (oan-helm environments/qa/values/oan-apisix-gateway.yaml), so no ApisixTls is created.
+hosts:
+  - partner-api.qa.oanstaging.com
+
+tls:
+  secretName: ""
+
+# The sandbox's realm on QA (config.keycloak.realm in oan-sandbox.yaml), as Keycloak writes it into tokens.
+# audience stays empty until every app token carries it (the sandbox's config.gateway.tokenAudience).
+keycloak:
+  issuer: https://keycloak.qa.oanstaging.com/realms/partner
+  audience: ""
+
+# Until every app is re-synced, a route is also granted by the route ids in the token (README, "Migration").
+legacyRouteIds: true
+
+upstreamTls:
+  secretName: ""
+  namespace: sandbox
+
+environmentRole: uat
+
+# The upstream hosts are the QA hosts of oan-helm environments/staging/endpoints.yaml.
+consentManager:
+  portalApi:
+    enabled: true
+    host: consent-manager.qa.oanstaging.com
+  partnerApi:
+    enabled: true
+    host: consent-manager-partner.qa.oanstaging.com
+    basePath: /api/consent-manager-partner
+
+partnerManagement:
+  keysApi:
+    enabled: true
+    host: partner-management-partner-api.qa.oanstaging.com
+
+aggregationLayer:
+  enabled: true
+  host: aggregation.qa.oanstaging.com
+
+# Off until the sandbox runs with config.gateway.logIngest.enabled and the APISIX pods carry
+# OAN_SANDBOX_LOG_INGEST_AUTHORIZATION (README, "Call log").
+callLog:
+  enabled: false
+  url: ""
+
+# redis.host is set by the deploy script (the Redis Service of the APISIX release).
+redis:
+  host: ""
