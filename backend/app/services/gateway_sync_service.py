@@ -10,6 +10,9 @@ end-points already flagged "served through the API gateway":
   service's end-point with the closest path, else in the product of its
   gateway service (created on first sight, keyed by ``Product.gateway_product_id``);
 * gateway end-points the gateway no longer serves are reported, not deleted.
+* the host a route is served on (its own, else its service's) gives its
+  end-points their upstream URL for the pulled environment (``https://<host>``),
+  so the gateway, not a shared gateway URL, says where each end-point is called.
 
 ``dry_run`` computes the same report and rolls everything back, so the console
 can show what a pull would change before it is applied.
@@ -136,7 +139,7 @@ def sync(
                 report["operations"] += 1
                 endpoint = by_route.get(key)
                 if endpoint is not None:
-                    changes = _refresh(endpoint, route, path, admin)
+                    changes = _refresh(endpoint, route, path, admin, environment)
                     if changes:
                         report["updated"].append(_row(endpoint, method, path, changes))
                     else:
@@ -152,7 +155,7 @@ def sync(
                     report["products_created"].append(
                         {"product_id": product.product_id, "product_name": product.product_name}
                     )
-                endpoint = _create_endpoint(db, admin, product, route, method, path)
+                endpoint = _create_endpoint(db, admin, product, route, method, path, environment)
                 by_route[key] = endpoint
                 report["created"].append(_row(endpoint, method, path, []))
 
@@ -319,6 +322,7 @@ def _create_endpoint(
     route: gateway.GatewayRoute,
     method: str,
     path: str,
+    environment: Environment,
 ) -> Endpoint:
     endpoint = Endpoint(
         product_id=product.product_id,
@@ -336,15 +340,24 @@ def _create_endpoint(
         added_by=_actor_id(admin),
         modify_by=_actor_id(admin),
     )
+    _set_upstream(endpoint, route, environment)
     db.add(endpoint)
     db.flush()
     return endpoint
 
 
 def _refresh(
-    endpoint: Endpoint, route: gateway.GatewayRoute, path: str, admin: AdminPrincipal | None
+    endpoint: Endpoint,
+    route: gateway.GatewayRoute,
+    path: str,
+    admin: AdminPrincipal | None,
+    environment: Environment,
 ) -> list[str]:
-    """Fill in what the gateway knows and the end-point lacks; never overwrite."""
+    """Fill in what the gateway knows and the end-point lacks; never overwrite.
+
+    The one exception is the upstream URL: the gateway's host is the source of it,
+    so a changed host is applied.
+    """
     # Matched end-points are already served through the gateway (on themselves
     # or their product), so the flag is not touched.
     changes: list[str] = []
@@ -363,9 +376,24 @@ def _refresh(
         added = [k for k in header_params if k not in (endpoint.header_params or {})]
         endpoint.header_params = header_params
         changes.append(f"{', '.join(added)} header{'s' if len(added) > 1 else ''}")
+    if _set_upstream(endpoint, route, environment):
+        changes.append("upstream URL")
     if changes:
         endpoint.modify_by = _actor_id(admin)
     return changes
+
+
+def _set_upstream(endpoint: Endpoint, route: gateway.GatewayRoute, environment: Environment) -> bool:
+    """Save the route's base URL (from its gateway host) as the pulled environment's
+    upstream URL. A route on any host leaves the end-point's URL as it is.
+    """
+    if not route.base_url:
+        return False
+    field = "prod_api_url" if environment == Environment.PRODUCTION else "uat_api_url"
+    if getattr(endpoint, field) == route.base_url:
+        return False
+    setattr(endpoint, field, route.base_url)
+    return True
 
 
 def _path_params(path: str, current: dict[str, Any]) -> dict[str, Any]:

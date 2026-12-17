@@ -329,3 +329,53 @@ def test_apisix_reader_merges_the_plugins_a_route_shares():
     })
     routes = {route.id: route.auth_header for route in gateway._read_apisix(client).routes}
     assert routes == {"r1": "Authorization", "r2": "Authorization", "r3": None}
+
+
+def test_apisix_reader_takes_the_base_url_from_the_service_host():
+    # As the APISIX Ingress Controller writes them: the host is on the service.
+    client = _client(
+        {
+            "/apisix/admin/services": {
+                "total": 2,
+                "list": [
+                    {"value": {"id": "s1", "name": "grievance_service-v1_3",
+                               "hosts": ["grievance-service.qa.example.org"]}},
+                    {"value": {"id": "s2", "name": "edge", "hosts": ["*.qa.example.org"]}},
+                ],
+            },
+            "/apisix/admin/routes": {
+                "total": 4,
+                "list": [
+                    {"value": {"id": "r1", "name": "from-service", "service_id": "s1", "uri": "/v1/a"}},
+                    {"value": {"id": "r2", "name": "own-host", "service_id": "s1", "uri": "/v1/b",
+                               "hosts": ["a2c-service.qa.example.org"]}},
+                    {"value": {"id": "r3", "name": "wildcard", "service_id": "s2", "uri": "/v1/c"}},
+                    {"value": {"id": "r4", "name": "any-host", "uri": "/v1/d"}},
+                ],
+            },
+        }
+    )
+    from_service, own_host, wildcard, any_host = gateway._read_apisix(client).routes
+    assert from_service.base_url == "https://grievance-service.qa.example.org"
+    assert own_host.base_url == "https://a2c-service.qa.example.org"
+    assert wildcard.base_url is None
+    assert any_host.base_url is None
+
+
+def test_sync_saves_the_gateway_base_url_as_the_upstream_url(client, admin_headers, monkeypatch):
+    route = GatewayRoute(name="me", service_key="apisix:s1", paths=["/v1/banks/me"], methods=["GET"],
+                         base_url="https://a2c.qa.example.org")
+    _fake_gateway(monkeypatch, [route])
+
+    first = _sync(client, admin_headers)
+    (row,) = first["created"]
+    endpoint = client.get(f"/oan/admin/endpoints/{row['endpoint_id']}", headers=admin_headers).json()["data"]
+    assert endpoint["uat_api_url"] == "https://a2c.qa.example.org"
+
+    assert _sync(client, admin_headers)["unchanged"] == 1
+
+    route.base_url = "https://a2c-v2.qa.example.org"
+    (updated,) = _sync(client, admin_headers)["updated"]
+    assert updated["changes"] == ["upstream URL"]
+    endpoint = client.get(f"/oan/admin/endpoints/{row['endpoint_id']}", headers=admin_headers).json()["data"]
+    assert endpoint["uat_api_url"] == "https://a2c-v2.qa.example.org"
