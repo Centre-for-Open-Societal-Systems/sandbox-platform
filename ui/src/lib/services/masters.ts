@@ -1,13 +1,14 @@
 /** Master data and geography administration. */
 
 import { api } from "@/lib/api-client";
+import { Permission, type PermissionId } from "@/lib/permissions";
 import type {
   AdminArea,
   Country,
   EmailTemplate,
   EmailTemplatePreview,
   Faq,
-  FaqGroup,
+  FaqType,
   HomeBlock,
   LookupEntry,
   ListQuery,
@@ -90,18 +91,21 @@ export const mastersApi = {
 
 export const contentApi = {
   listFaqTypes: async (query: ListQuery) => {
-    const page = await api.post<PagedRows<FaqGroup>>("/admin/faq-types/list", query, OPTIONS);
-    return { types: rows<FaqGroup>(page, "types"), pagination: page.pagination };
+    const page = await api.post<PagedRows<FaqType>>("/admin/faq-types/list", query, OPTIONS);
+    return { types: rows<FaqType>(page, "types"), pagination: page.pagination };
   },
 
   faqTypeDropdown: () =>
     api.get<Array<{ label: string; value: number }>>("/admin/faq-types/dropdown", OPTIONS),
 
   createFaqType: (payload: Record<string, unknown>) =>
-    api.post<FaqGroup>("/admin/faq-types", payload, OPTIONS),
+    api.post<FaqType>("/admin/faq-types", payload, OPTIONS),
 
   updateFaqType: (payload: Record<string, unknown>) =>
-    api.put<FaqGroup>("/admin/faq-types", payload, OPTIONS),
+    api.put<FaqType>("/admin/faq-types", payload, OPTIONS),
+
+  toggleFaqType: (typeId: number) =>
+    api.post<FaqType>("/admin/faq-types/toggle", { id: typeId }, OPTIONS),
 
   deleteFaqType: (typeId: number) => api.delete<null>(`/admin/faq-types/${typeId}`, OPTIONS),
 
@@ -155,4 +159,51 @@ export const contentApi = {
 
   listHomeBlocks: (locale = "en") =>
     api.get<HomeBlock[]>("/admin/home-blocks", { ...OPTIONS, query: { locale } }),
+};
+
+/** The FAQ Type list of Master Entry; its rows come from their own endpoints. */
+export const FAQ_TYPE_KIND = "faq-type";
+
+/** Every list Master Entry can edit, with the permission that opens it. */
+export const MASTER_LISTS: Array<{ kind: string; label: string; permission: PermissionId }> = [
+  ...LOOKUP_KINDS.map((item) => ({ ...item, permission: Permission.CATEGORY })),
+  { kind: FAQ_TYPE_KIND, label: "FAQ Type", permission: Permission.FAQ_TYPE },
+];
+
+function faqTypeToEntry(row: FaqType): LookupEntry {
+  return {
+    id: row.type_id,
+    name: row.faq_type,
+    sort_order: row.sort_order,
+    country_code: row.country_code,
+    parent_id: null,
+    code: null,
+    is_enabled: row.is_enabled,
+    added_date: null,
+  };
+}
+
+/** One set of calls for the Master Entry screen, whichever list is open. */
+export const masterEntryApi = {
+  list: async (kind: string): Promise<LookupEntry[]> => {
+    if (kind !== FAQ_TYPE_KIND) return mastersApi.listLookup(kind);
+    const page = await contentApi.listFaqTypes({ page: 1, limit: 200, sort_by: "sort_order", sort_dir: "asc" });
+    return page.types.map(faqTypeToEntry);
+  },
+
+  save: async (kind: string, values: { id?: number; name: string; sort_order: number; code?: string; parent_id?: number }) => {
+    const { id, name, ...rest } = values;
+    if (kind === FAQ_TYPE_KIND) {
+      const payload = { faq_type: name, sort_order: rest.sort_order };
+      return id ? contentApi.updateFaqType({ ...payload, type_id: id }) : contentApi.createFaqType(payload);
+    }
+    const payload = { name, ...rest };
+    return id ? mastersApi.updateLookup(kind, { ...payload, id }) : mastersApi.createLookup(kind, payload);
+  },
+
+  toggle: (kind: string, id: number): Promise<unknown> =>
+    kind === FAQ_TYPE_KIND ? contentApi.toggleFaqType(id) : mastersApi.toggleLookup(kind, id),
+
+  remove: (kind: string, id: number) =>
+    kind === FAQ_TYPE_KIND ? contentApi.deleteFaqType(id) : mastersApi.deleteLookup(kind, id),
 };

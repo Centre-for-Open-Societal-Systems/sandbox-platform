@@ -27,7 +27,7 @@ from app.utils.files import save_upload
 router = APIRouter(tags=["Admin / Master Data"])
 
 ManageMasters = Annotated[
-    AdminPrincipal, Depends(require_permission(Permission.MASTER_ENTRY))
+    AdminPrincipal, Depends(require_permission(Permission.CATEGORY))
 ]
 ManageGeography = Annotated[
     AdminPrincipal, Depends(require_permission(Permission.MANAGE_GEOGRAPHY))
