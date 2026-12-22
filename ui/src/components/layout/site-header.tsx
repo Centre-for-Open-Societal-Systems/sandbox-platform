@@ -3,9 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Leaf, LogIn, Menu, UserPlus, X } from "lucide-react";
+import { LayoutDashboard, Leaf, LogIn, Menu, UserPlus, X } from "lucide-react";
 
 import { config } from "@/lib/config";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { adminSession, participantSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 /**
@@ -49,7 +51,18 @@ function useActiveSection(enabled: boolean) {
   return active;
 }
 
+/** Where a signed-in visitor goes back to; null shows Sign Up and Login. */
+function useSignedInHome(): { href: string; label: string } | null {
+  // Sessions live in browser storage, so the server render is always signed out.
+  const hydrated = useHydrated();
+  if (!hydrated) return null;
+  if (adminSession.isSignedIn()) return { href: "/admin/dashboard", label: "Back to Console" };
+  if (participantSession.isSignedIn()) return { href: "/participant/dashboard", label: "My Dashboard" };
+  return null;
+}
+
 export function SiteHeader() {
+  const home = useSignedInHome();
   const pathname = usePathname();
   const onHome = pathname === "/";
   const activeSection = useActiveSection(onHome);
@@ -106,20 +119,32 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
-          <Link
-            href="/participant/register"
-            className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-600"
-          >
-            <UserPlus className="h-4 w-4" aria-hidden />
-            Sign Up
-          </Link>
-          <Link
-            href="/participant/login"
-            className="inline-flex items-center gap-2 rounded-full border border-brand-700 px-5 py-2 text-sm font-semibold text-[#0b2a1a] transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white"
-          >
-            <LogIn className="h-4 w-4" aria-hidden />
-            Login
-          </Link>
+          {home ? (
+            <Link
+              href={home.href}
+              className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-600"
+            >
+              <LayoutDashboard className="h-4 w-4" aria-hidden />
+              {home.label}
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/participant/register"
+                className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-600"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden />
+                Sign Up
+              </Link>
+              <Link
+                href="/participant/login"
+                className="inline-flex items-center gap-2 rounded-full border border-brand-700 px-5 py-2 text-sm font-semibold text-[#0b2a1a] transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white"
+              >
+                <LogIn className="h-4 w-4" aria-hidden />
+                Login
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -152,20 +177,32 @@ export function SiteHeader() {
             ))}
           </ul>
           <div className="mt-4 flex gap-2">
-            <Link
-              href="/participant/register"
-              className="flex-1 rounded-full bg-brand-700 py-2.5 text-center text-sm font-semibold text-white"
-              onClick={() => setMenuOpen(false)}
-            >
-              Sign Up
-            </Link>
-            <Link
-              href="/participant/login"
-              className="flex-1 rounded-full border border-brand-700 py-2.5 text-center text-sm font-semibold text-[#0b2a1a]"
-              onClick={() => setMenuOpen(false)}
-            >
-              Login
-            </Link>
+            {home ? (
+              <Link
+                href={home.href}
+                className="flex-1 rounded-full bg-brand-700 py-2.5 text-center text-sm font-semibold text-white"
+                onClick={() => setMenuOpen(false)}
+              >
+                {home.label}
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/participant/register"
+                  className="flex-1 rounded-full bg-brand-700 py-2.5 text-center text-sm font-semibold text-white"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Sign Up
+                </Link>
+                <Link
+                  href="/participant/login"
+                  className="flex-1 rounded-full border border-brand-700 py-2.5 text-center text-sm font-semibold text-[#0b2a1a]"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Login
+                </Link>
+              </>
+            )}
           </div>
         </nav>
       ) : null}

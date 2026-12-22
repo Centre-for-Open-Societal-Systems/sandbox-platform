@@ -84,7 +84,9 @@ def update_faq_type(
     if row is None:
         raise NotFoundError("FAQ category not found.")
 
-    repo.update(row, **payload.model_dump(exclude={"type_id"}), modify_by=admin.id)
+    # Only what was sent: the defaults would reset the language of the category.
+    changes = payload.model_dump(exclude={"type_id"}, exclude_unset=True)
+    repo.update(row, **changes, modify_by=admin.id)
     _audit_content(
         db, admin, Action.CONTENT_UPSERT, "faq_type", row.type_id, row.faq_type
     )

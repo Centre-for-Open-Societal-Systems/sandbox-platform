@@ -23,17 +23,19 @@ import { EnabledBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
 import { useListQuery } from "@/hooks/use-list-query";
 import { CATALOG_STALE_MS } from "@/lib/cache-times";
+import { Permission, type PermissionId } from "@/lib/permissions";
 import { contentApi } from "@/lib/services/masters";
+import { adminCan } from "@/lib/session";
 import { type TermErrors, type TermForm, trimTerm, validateTerm } from "@/lib/term-form";
 import { cn, formatDate } from "@/lib/utils";
 import type { EmailTemplate, Faq, TermSection } from "@/types/api";
 
 type Tab = "faqs" | "terms" | "templates";
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "faqs", label: "FAQs" },
-  { id: "terms", label: "Terms & Conditions" },
-  { id: "templates", label: "Email templates" },
+const TABS: Array<{ id: Tab; label: string; permission: PermissionId }> = [
+  { id: "faqs", label: "FAQs", permission: Permission.FAQS },
+  { id: "terms", label: "Terms & Conditions", permission: Permission.TERMS_AND_CONDITIONS },
+  { id: "templates", label: "Email templates", permission: Permission.EMAIL_TEMPLATE },
 ];
 
 interface FaqForm {
@@ -46,7 +48,8 @@ interface FaqForm {
 
 
 export default function ContentPage() {
-  const [tab, setTab] = React.useState<Tab>("faqs");
+  const tabs = TABS.filter((item) => adminCan(item.permission));
+  const [tab, setTab] = React.useState<Tab | undefined>(tabs[0]?.id);
 
   return (
     <>
@@ -57,7 +60,7 @@ export default function ContentPage() {
       />
 
       <div className="mb-6 flex flex-wrap gap-1 border-b border-hairline" role="tablist">
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <button
             key={item.id}
             type="button"

@@ -21,7 +21,8 @@ import { FilterBar, FilterField, PageHeader } from "@/components/ui/page-header"
 import { RowActions } from "@/components/ui/row-actions";
 import { EnabledBadge } from "@/components/ui/status-badge";
 import { useToast } from "@/components/ui/toast";
-import { LOOKUP_KINDS, mastersApi } from "@/lib/services/masters";
+import { FAQ_TYPE_KIND, MASTER_LISTS, masterEntryApi, mastersApi } from "@/lib/services/masters";
+import { adminCan } from "@/lib/session";
 import type { LookupEntry } from "@/types/api";
 
 interface EntryForm {
@@ -37,14 +38,16 @@ const EMPTY_ENTRY: EntryForm = { name: "", sort_order: 0, code: "", parent_id: "
 export default function MastersPage() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
-  const [kind, setKind] = React.useState<string>(LOOKUP_KINDS[0].kind);
+  const lists = MASTER_LISTS.filter((item) => adminCan(item.permission));
+  const [kind, setKind] = React.useState<string>(lists[0]?.kind ?? "");
   const [form, setForm] = React.useState<EntryForm | null>(null);
   const [search, setSearch] = React.useState("");
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const entriesQuery = useQuery({
     queryKey: ["admin", "lookups", kind],
-    queryFn: () => mastersApi.listLookup(kind),
+    queryFn: () => masterEntryApi.list(kind),
+    enabled: Boolean(kind),
   });
 
   // Sub-categories hang off a category, so that list is needed for the parent picker.
@@ -56,23 +59,21 @@ export default function MastersPage() {
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ["admin", "lookups", kind] });
+    if (kind === FAQ_TYPE_KIND) {
+      // The FAQ form keeps its own copy of the categories.
+      void queryClient.invalidateQueries({ queryKey: ["admin", "faq-types"] });
+    }
   }
 
   const save = useMutation({
-    mutationFn: (values: EntryForm) => {
-      const payload: Record<string, unknown> = {
+    mutationFn: async (values: EntryForm) => {
+      await masterEntryApi.save(kind, {
+        id: values.id,
         name: values.name,
         sort_order: values.sort_order,
-      };
-      if (values.code) {
-        payload.code = values.code;
-      }
-      if (values.parent_id) {
-        payload.parent_id = Number(values.parent_id);
-      }
-      return values.id
-        ? mastersApi.updateLookup(kind, { ...payload, id: values.id })
-        : mastersApi.createLookup(kind, payload);
+        ...(values.code ? { code: values.code } : {}),
+        ...(values.parent_id ? { parent_id: Number(values.parent_id) } : {}),
+      });
     },
     onSuccess: (_data, values) => {
       notify(values.id ? "Entry updated." : "Entry created.", "success");
@@ -83,7 +84,7 @@ export default function MastersPage() {
   });
 
   const toggle = useMutation({
-    mutationFn: (entry: LookupEntry) => mastersApi.toggleLookup(kind, entry.id),
+    mutationFn: (entry: LookupEntry) => masterEntryApi.toggle(kind, entry.id),
     onSuccess: () => {
       notify("Entry status updated.", "success");
       invalidate();
@@ -92,7 +93,7 @@ export default function MastersPage() {
   });
 
   const remove = useMutation({
-    mutationFn: (entry: LookupEntry) => mastersApi.deleteLookup(kind, entry.id),
+    mutationFn: (entry: LookupEntry) => masterEntryApi.remove(kind, entry.id),
     onSuccess: () => {
       notify("Entry deleted.", "success");
       invalidate();
@@ -137,7 +138,7 @@ export default function MastersPage() {
               if (!next) {
                 const ok = await confirm({
                   title: "Deactivate Entry?",
-                  consequence: `${row.name} will no longer be offered in dropdowns.`,
+                  consequence: `${row.name} will no longer be offered in dropdowns${kind === FAQ_TYPE_KIND ? ", and its questions leave the public FAQ page" : ""}.`,
                   confirmLabel: "Deactivate",
                 });
                 if (!ok) {
@@ -152,7 +153,7 @@ export default function MastersPage() {
     },
   ];
 
-  const activeKind = LOOKUP_KINDS.find((item) => item.kind === kind);
+  const activeKind = MASTER_LISTS.find((item) => item.kind === kind);
   const term = search.trim().toLowerCase();
   const rows = (entriesQuery.data ?? []).filter(
     (row) => !term || row.name.toLowerCase().includes(term) || (row.code ?? "").toLowerCase().includes(term),
@@ -162,7 +163,7 @@ export default function MastersPage() {
     <>
       <PageHeader
         title="Master Entry"
-        description="The option lists behind the registration form and the API catalogue."
+        description="The option lists behind the registration form, the API catalogue and the FAQ page."
         breadcrumbs={[{ label: "Home", href: "/admin/dashboard" }, { label: "Master Data" }, { label: "Master Entry" }]}
         search={{ value: search, onChange: setSearch, placeholder: "Search entries" }}
         actions={
@@ -176,7 +177,7 @@ export default function MastersPage() {
       <FilterBar>
         <FilterField label="List" htmlFor="kind">
           <Select id="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-            {LOOKUP_KINDS.map((item) => (
+            {lists.map((item) => (
               <option key={item.kind} value={item.kind}>
                 {item.label}
               </option>

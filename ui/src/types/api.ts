@@ -548,6 +548,17 @@ export interface FaqGroup {
   faqs: Faq[];
 }
 
+/** An FAQ category as the console lists it. */
+export interface FaqType {
+  type_id: number;
+  faq_type: string;
+  sort_order: number;
+  locale: string;
+  country_code: string | null;
+  is_enabled: boolean;
+  faq_count: number;
+}
+
 export interface TermSection {
   table_id: number;
   sidebar_title: string;

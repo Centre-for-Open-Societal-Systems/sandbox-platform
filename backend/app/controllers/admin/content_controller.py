@@ -33,7 +33,16 @@ from app.utils.files import save_upload
 
 router = APIRouter(tags=["Admin / Content"])
 
+# Each screen is guarded by its own permission: a role holding one Content screen
+# must reach that screen, and only that one.
 ManageContent = Annotated[AdminPrincipal, Depends(require_permission(Permission.CMS))]
+ManageFaqs = Annotated[AdminPrincipal, Depends(require_permission(Permission.FAQS))]
+ManageTerms = Annotated[
+    AdminPrincipal, Depends(require_permission(Permission.TERMS_AND_CONDITIONS))
+]
+ManageEmailTemplates = Annotated[
+    AdminPrincipal, Depends(require_permission(Permission.EMAIL_TEMPLATE))
+]
 ManageFaqTypes = Annotated[
     AdminPrincipal, Depends(require_permission(Permission.FAQ_TYPE))
 ]
@@ -51,7 +60,7 @@ def list_faq_types(payload: ListQuery, admin: ManageFaqTypes, db: DbSession):
 
 
 @router.get("/faq-types/dropdown")
-def faq_type_dropdown(admin: ManageContent, db: DbSession, locale: str = Query("en")):
+def faq_type_dropdown(admin: ManageFaqs, db: DbSession, locale: str = Query("en")):
     return ok("FAQ categories loaded.", content_service.faq_type_dropdown(db, locale))
 
 
@@ -83,7 +92,7 @@ def delete_faq_type(type_id: int, admin: ManageFaqTypes, db: DbSession):
 @router.post("/faqs/list")
 def list_faqs(
     payload: ListQuery,
-    admin: ManageContent,
+    admin: ManageFaqs,
     db: DbSession,
     type_id: int | None = Query(None),
 ):
@@ -93,32 +102,32 @@ def list_faqs(
 
 
 @router.post("/faqs")
-def create_faq(payload: FaqCreate, admin: ManageContent, db: DbSession):
+def create_faq(payload: FaqCreate, admin: ManageFaqs, db: DbSession):
     row = content_service.create_faq(db, admin, payload)
     return ok("FAQ created successfully.", row.model_dump())
 
 
 @router.put("/faqs")
-def update_faq(payload: FaqUpdate, admin: ManageContent, db: DbSession):
+def update_faq(payload: FaqUpdate, admin: ManageFaqs, db: DbSession):
     row = content_service.update_faq(db, admin, payload)
     return ok("FAQ updated successfully.", row.model_dump())
 
 
 @router.post("/faqs/toggle")
-def toggle_faq(payload: ToggleRequest, admin: ManageContent, db: DbSession):
+def toggle_faq(payload: ToggleRequest, admin: ManageFaqs, db: DbSession):
     row = content_service.toggle_faq(db, admin, payload.id, payload.is_enabled)
     return ok("FAQ status updated.", row.model_dump())
 
 
 @router.delete("/faqs/{faq_id}")
-def delete_faq(faq_id: int, admin: ManageContent, db: DbSession):
+def delete_faq(faq_id: int, admin: ManageFaqs, db: DbSession):
     content_service.delete_faq(db, admin, faq_id)
     return ok("FAQ deleted successfully.")
 
 
 # --------------------------------------------------- terms and conditions
 @router.post("/terms/list")
-def list_terms(payload: ListQuery, admin: ManageContent, db: DbSession):
+def list_terms(payload: ListQuery, admin: ManageTerms, db: DbSession):
     return ok(
         "Content sections loaded.",
         content_service.list_terms(db, payload).as_dict("terms"),
@@ -126,58 +135,58 @@ def list_terms(payload: ListQuery, admin: ManageContent, db: DbSession):
 
 
 @router.post("/terms")
-def create_term(payload: TermCreate, admin: ManageContent, db: DbSession):
+def create_term(payload: TermCreate, admin: ManageTerms, db: DbSession):
     row = content_service.create_term(db, admin, payload)
     return ok("Content section created successfully.", row.model_dump())
 
 
 @router.put("/terms")
-def update_term(payload: TermUpdate, admin: ManageContent, db: DbSession):
+def update_term(payload: TermUpdate, admin: ManageTerms, db: DbSession):
     row = content_service.update_term(db, admin, payload)
     return ok("Content section updated successfully.", row.model_dump())
 
 
 @router.post("/terms/toggle")
-def toggle_term(payload: ToggleRequest, admin: ManageContent, db: DbSession):
+def toggle_term(payload: ToggleRequest, admin: ManageTerms, db: DbSession):
     row = content_service.toggle_term(db, admin, payload.id, payload.is_enabled)
     return ok("Content section status updated.", row.model_dump())
 
 
 @router.delete("/terms/{table_id}")
-def delete_term(table_id: int, admin: ManageContent, db: DbSession):
+def delete_term(table_id: int, admin: ManageTerms, db: DbSession):
     content_service.delete_term(db, admin, table_id)
     return ok("Content section deleted successfully.")
 
 
 # ------------------------------------------------------- email templates
 @router.post("/email-templates/list")
-def list_email_templates(payload: ListQuery, admin: ManageContent, db: DbSession):
+def list_email_templates(payload: ListQuery, admin: ManageEmailTemplates, db: DbSession):
     page = content_service.list_email_templates(db, payload)
     return ok("Email templates loaded.", page.as_dict("templates"))
 
 
 @router.get("/email-templates/{template_id}")
-def get_email_template(template_id: int, admin: ManageContent, db: DbSession):
+def get_email_template(template_id: int, admin: ManageEmailTemplates, db: DbSession):
     row = content_service.get_email_template(db, template_id)
     return ok("Email template loaded.", row.model_dump())
 
 
 @router.post("/email-templates")
 def upsert_email_template(
-    payload: EmailTemplateUpsert, admin: ManageContent, db: DbSession
+    payload: EmailTemplateUpsert, admin: ManageEmailTemplates, db: DbSession
 ):
     row = content_service.upsert_email_template(db, admin, payload)
     return ok("Email template saved successfully.", row.model_dump())
 
 
 @router.post("/email-templates/preview")
-def preview_email_template(payload: EmailTemplatePreviewRequest, admin: ManageContent):
+def preview_email_template(payload: EmailTemplatePreviewRequest, admin: ManageEmailTemplates):
     """Subject and body as the recipient would see them, with sample values."""
     return ok("Preview rendered.", render_preview(payload.subject, payload.body_text))
 
 
 @router.post("/email-templates/test")
-def send_test_mail(payload: TestMailRequest, admin: ManageContent, db: DbSession):
+def send_test_mail(payload: TestMailRequest, admin: ManageEmailTemplates, db: DbSession):
     """Send one message: a stored template filled with sample values, or free text."""
     if payload.template_code:
         sent = send_templated(

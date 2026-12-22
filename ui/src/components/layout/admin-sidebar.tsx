@@ -36,7 +36,8 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   href?: string;
-  permission?: PermissionId;
+  /** Any one of these opens the entry. Groups have none: they show when a child does. */
+  permissions?: PermissionId[];
   children?: NavChild[];
 }
 
@@ -60,7 +61,6 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         label: "Manage Participant",
         icon: UsersRound,
-        permission: Permission.PARTICIPANT_MANAGEMENT,
         children: [
           { href: "/admin/participants", label: "All Participants", permission: Permission.ALL_PARTICIPANTS },
           { href: "/admin/participants?tab=uat", label: "UAT Participants", permission: Permission.UAT_PARTICIPANTS },
@@ -87,15 +87,15 @@ export const NAV_SECTIONS: NavSection[] = [
           },
         ],
       },
-      { label: "Apps & Keys", icon: KeyRound, href: "/admin/apps", permission: Permission.PARTICIPANT_APPS },
-      { label: "Support Tickets", icon: MessageSquareText, href: "/admin/queries", permission: Permission.USER_QUERIES },
+      { label: "Apps & Keys", icon: KeyRound, href: "/admin/apps", permissions: [Permission.PARTICIPANT_APPS] },
+      { label: "Support Tickets", icon: MessageSquareText, href: "/admin/queries", permissions: [Permission.USER_QUERIES] },
     ],
   },
   {
     caption: "Catalogue",
     items: [
-      { label: "API Catalogue", icon: Layers, href: "/admin/products", permission: Permission.API_CATALOGUE },
-      { label: "API Products", icon: Package, href: "/admin/api-products", permission: Permission.API_PRODUCTS },
+      { label: "API Catalogue", icon: Layers, href: "/admin/products", permissions: [Permission.API_CATALOGUE] },
+      { label: "API Products", icon: Package, href: "/admin/api-products", permissions: [Permission.API_PRODUCTS] },
     ],
   },
   {
@@ -104,20 +104,29 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         label: "User Management",
         icon: Users,
-        permission: Permission.ADMIN_USER_MANAGEMENT,
         children: [
           { href: "/admin/users", label: "Admin Users", permission: Permission.AUM_VIEW_USER_LIST },
           { href: "/admin/roles", label: "Manage Roles", permission: Permission.AUM_MANAGE_ROLES },
         ],
       },
-      { label: "Content Management", icon: FileText, href: "/admin/content", permission: Permission.CMS },
+      {
+        label: "Content Management",
+        icon: FileText,
+        href: "/admin/content",
+        permissions: [Permission.FAQS, Permission.TERMS_AND_CONDITIONS, Permission.EMAIL_TEMPLATE],
+      },
     ],
   },
   {
     caption: "Master Data",
     items: [
-      { label: "Master Entry", icon: Settings2, href: "/admin/masters", permission: Permission.CATEGORY },
-      { label: "Geography", icon: MapPinned, href: "/admin/geography", permission: Permission.MANAGE_GEOGRAPHY },
+      {
+        label: "Master Entry",
+        icon: Settings2,
+        href: "/admin/masters",
+        permissions: [Permission.CATEGORY, Permission.FAQ_TYPE],
+      },
+      { label: "Geography", icon: MapPinned, href: "/admin/geography", permissions: [Permission.MANAGE_GEOGRAPHY] },
     ],
   },
   {
@@ -126,7 +135,6 @@ export const NAV_SECTIONS: NavSection[] = [
       {
         label: "Audit Logs",
         icon: ScrollText,
-        permission: Permission.AUDIT_LOGS,
         children: [
           { href: "/admin/logs/api-history", label: "API History", permission: Permission.API_HISTORY },
           { href: "/admin/logs/api-usage", label: "API Usage & Billing", permission: Permission.API_USAGE },
@@ -136,6 +144,20 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
 ];
+
+/** The menu for one administrator: only entries they can open, and no empty groups. */
+export function visibleSections(can: (permission: number) => boolean): NavSection[] {
+  return NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items
+      .filter((item) => !item.permissions || item.permissions.some(can))
+      .map((item) => ({
+        ...item,
+        children: item.children?.filter((child) => !child.permission || can(child.permission)),
+      }))
+      .filter((item) => item.href || (item.children && item.children.length > 0)),
+  })).filter((section) => section.items.length > 0);
+}
 
 const NAV_CAPTION = "px-3.5 pb-1.5 text-[0.7rem] font-semibold tracking-wide uppercase text-brand-300";
 const NAV_ITEM_BASE = "flex w-full items-center gap-3 rounded-lg px-3.5 py-3 text-[0.95rem] font-medium transition-colors";
@@ -168,16 +190,7 @@ export function AdminSidebar({ can, collapsed = false, onNavigate, onClose }: Ad
       ? pathname === item.href || pathname.startsWith(`${item.href}/`)
       : (item.children ?? []).some((child) => isChildActive(child.href) || pathname.startsWith(`${child.href}/`));
 
-  const sections = NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items
-      .filter((item) => !item.permission || can(item.permission))
-      .map((item) => ({
-        ...item,
-        children: item.children?.filter((child) => !child.permission || can(child.permission)),
-      }))
-      .filter((item) => item.href || (item.children && item.children.length > 0)),
-  })).filter((section) => section.items.length > 0);
+  const sections = visibleSections(can);
 
   return (
     <aside className="flex h-full flex-col border-r border-sidebar-line bg-sidebar-bg">
