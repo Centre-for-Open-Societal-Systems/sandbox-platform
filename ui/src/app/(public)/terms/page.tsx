@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { PAGE_CONTAINER, PageBanner } from "@/components/layout/page-banner";
 import { Card, CardContent } from "@/components/ui/card";
 import { config } from "@/lib/config";
-import { sanitizeHtml } from "@/lib/sanitize";
 import { serverFetch } from "@/lib/server-api";
+import { type VisibleTerm, visibleTerms } from "@/lib/terms";
 import { formatDate } from "@/lib/utils";
 import type { TermSection } from "@/types/api";
 
@@ -13,14 +13,14 @@ export const metadata: Metadata = {
   description: "Terms governing participation in the Open Agri Net network.",
 };
 
-async function loadTerms(): Promise<TermSection[]> {
+async function loadTerms(): Promise<VisibleTerm[]> {
   try {
     const response = await serverFetch("/terms", 0);
     if (!response.ok) {
       return [];
     }
     const payload = await response.json();
-    return (payload.data as TermSection[]) ?? [];
+    return visibleTerms((payload.data as TermSection[]) ?? []);
   } catch {
     return [];
   }
@@ -82,7 +82,7 @@ export default async function TermsPage() {
                   <h2 className="text-lg font-semibold tracking-tight">{section.sidebar_title}</h2>
                   <div
                     className="prose prose-sm mt-3 max-w-none text-muted-foreground"
-                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(section.term_content) }}
+                    dangerouslySetInnerHTML={{ __html: section.term_content }}
                   />
                 </section>
               ))}
